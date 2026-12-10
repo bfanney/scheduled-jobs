@@ -7,7 +7,7 @@ import shlex
 import uuid
 
 from .cron import CronError, Job, append_line, parse, render, replace_line, validate_schedule
-from .systemd_user import TimerJob, UserTimerStore, calendar
+from .systemd_user import PREFIXES, TimerJob, UserTimerStore, calendar
 from . import runner
 
 
@@ -72,8 +72,8 @@ def move_cron_to_timer(cron_store, timer_store: UserTimerStore, source: str, job
         raise CronError('Adopt this cron job before moving it.')
     calendar(schedule)
     spec = runner.load_spec(job.managed_id, job.revision)
-    existing_timer, existing_service = timer_store._snapshot(job.managed_id)
-    if existing_timer is not None or existing_service is not None:
+    if any(any(item is not None for item in timer_store._snapshot(job.managed_id, prefix))
+           for prefix in PREFIXES):
         raise CronError('A timer with this job ID already exists. No move was started.')
     revision = job.revision or str(uuid.uuid4())
     new_spec = job.revision is None

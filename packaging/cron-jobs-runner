@@ -1,2 +1,2 @@
 #!/bin/sh
-exec /usr/bin/python3 -m crond_gtk.runner "$@"
+exec /usr/libexec/scheduled-jobs-runner "$@"

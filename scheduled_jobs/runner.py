@@ -14,7 +14,7 @@ import uuid
 
 from .cron import CronError, _atomic_write
 
-STATE = Path(os.environ.get('XDG_STATE_HOME', str(Path.home() / '.local/state'))) / 'crond-gtk'
+STATE = Path(os.environ.get('XDG_STATE_HOME', str(Path.home() / '.local/state'))) / 'scheduled-jobs'
 MAX_LOG_BYTES = 20 * 1024 * 1024
 MAX_RUNS_PER_JOB = 30
 MAX_TOTAL_LOG_BYTES = 500 * 1024 * 1024
@@ -32,6 +32,13 @@ def _check_id(value: str) -> str:
 
 
 def state_dir() -> Path:
+    legacy = STATE.with_name('crond-gtk') if STATE.name == 'scheduled-jobs' else None
+    if STATE.is_symlink() or (legacy and legacy.is_symlink()):
+        raise CronError('Scheduled Jobs state directories cannot be symbolic links.')
+    if legacy and legacy.exists() and STATE.exists():
+        raise CronError(f'Both {legacy} and {STATE} exist. Move or merge the old state before continuing.')
+    if legacy and legacy.exists():
+        legacy.rename(STATE)
     STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(STATE, 0o700)
     return STATE
@@ -149,7 +156,7 @@ def run(job_id: str, spec: dict, *, source: str = 'manual', on_started=None,
             process.stdout.close()
             meta['exit_code'] = process.wait()
             if meta['truncated']:
-                output.write(b'\n[Cron jobs: output limit reached; remaining output discarded]\n')
+                output.write(b'\n[Scheduled Jobs: output limit reached; remaining output discarded]\n')
     except OSError as exc:
         if output_created:
             with output_path.open('ab') as output:
@@ -235,7 +242,7 @@ def request_run(job_id: str, spec: dict) -> tuple[dict, subprocess.Popen]:
     request = folder / f'{run_id}.json'
     _atomic_write(request, json.dumps({'job_id': job_id, 'spec': spec}) + '\n')
     try:
-        child = subprocess.Popen([sys.executable, '-m', 'crond_gtk.runner', '--request', run_id],
+        child = subprocess.Popen([sys.executable, '-m', 'scheduled_jobs.runner', '--request', run_id],
                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                  stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
     except OSError:
@@ -270,7 +277,7 @@ def main() -> int:
                 uuid.UUID(revision)
             meta = run(job_id, load_spec(job_id, revision), source='scheduled')
         else:
-            raise CronError('Usage: cron-jobs-runner --id JOB_ID [--revision REVISION]')
+            raise CronError('Usage: scheduled-jobs-runner --id JOB_ID [--revision REVISION]')
         return int(meta['exit_code'])
     except (OSError, ValueError, KeyError, CronError) as exc:
         print(exc, file=sys.stderr)

@@ -1,7 +1,7 @@
 import unittest
 
-from crond_gtk.cron import CronError
-from crond_gtk.timer_schedule_helper import TimerSelection, parse_simple_calendar, render_calendar
+from scheduled_jobs.cron import CronError
+from scheduled_jobs.timer_schedule_helper import TimerSelection, parse_simple_calendar, render_calendar
 
 
 class TimerScheduleHelperTests(unittest.TestCase):

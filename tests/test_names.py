@@ -3,8 +3,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from crond_gtk import names, runner
-from crond_gtk.cron import CronError, parse, render
+from scheduled_jobs import names, runner
+from scheduled_jobs.cron import CronError, parse, render
 
 
 class TaskNameTests(unittest.TestCase):

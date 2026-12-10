@@ -1,8 +1,8 @@
-# Cron jobs
+# Scheduled Jobs
 
-Cron jobs is a GNOME app for the current user's cron jobs and systemd user timers. It uses Python, GTK 4, and libadwaita. It reads the existing crontab, lets you edit schedules, and shows live output when you run a job. Jobs managed by Cron jobs can also keep logs from scheduled runs.
+Scheduled Jobs is a GNOME app for the current user's cron jobs and systemd user timers. It uses Python, GTK 4, and libadwaita. It reads the existing crontab, lets you edit schedules, and shows live output when you run a job. Jobs managed by Scheduled Jobs can also keep logs from scheduled runs.
 
-Download the Fedora 45 RPM from the [latest release](https://github.com/bfanney/cron_jobs/releases/latest) or install from source. **There is no working Flatpak package yet.**
+Download the Fedora 45 RPM from the [latest release](https://github.com/bfanney/scheduled-jobs/releases/latest) or install from source. **There is no working Flatpak package yet.**
 
 ## What it does
 
@@ -19,15 +19,15 @@ The GUI manages only the current user's crontab and systemd user timers created 
 
 ## Install the Fedora 45 RPM
 
-Download [cron-jobs-0.2.0-1.fc45.noarch.rpm](https://github.com/bfanney/cron_jobs/releases/download/v0.2.0/cron-jobs-0.2.0-1.fc45.noarch.rpm) from the [v0.2.0 release](https://github.com/bfanney/cron_jobs/releases/tag/v0.2.0), then install it from the download directory:
+Download [scheduled-jobs-0.3.0-1.fc45.noarch.rpm](https://github.com/bfanney/scheduled-jobs/releases/download/v0.3.0/scheduled-jobs-0.3.0-1.fc45.noarch.rpm) from the [v0.3.0 release](https://github.com/bfanney/scheduled-jobs/releases/tag/v0.3.0), then install it from the download directory:
 
 ```sh
-sudo dnf install ./cron-jobs-0.2.0-1.fc45.noarch.rpm
+sudo dnf install ./scheduled-jobs-0.3.0-1.fc45.noarch.rpm
 ```
 
-Installing with `dnf` pulls in the required dependencies. The RPM provides `/usr/bin/cron-jobs` and `/usr/libexec/cron-jobs-runner`. It does not edit your crontab. This release RPM is unsigned. The [source RPM](https://github.com/bfanney/cron_jobs/releases/download/v0.2.0/cron-jobs-0.2.0-1.fc45.src.rpm) is available on the same release page.
+Installing with `dnf` pulls in the required dependencies and replaces the old `cron-jobs` RPM. The RPM provides `/usr/bin/scheduled-jobs` and `/usr/libexec/scheduled-jobs-runner`. It keeps `/usr/libexec/cron-jobs-runner` for existing schedules. It does not edit your crontab. This release RPM is unsigned. The [source RPM](https://github.com/bfanney/scheduled-jobs/releases/download/v0.3.0/scheduled-jobs-0.3.0-1.fc45.src.rpm) is available on the same release page.
 
-Open **Cron jobs** from GNOME or run `cron-jobs`. If `crond` is installed but disabled, enable it separately with `sudo systemctl enable --now crond.service`. Cron jobs reports when it cannot verify or access the service.
+Open **Scheduled Jobs** from GNOME or run `scheduled-jobs`. If `crond` is installed but disabled, enable it separately with `sudo systemctl enable --now crond.service`. Scheduled Jobs reports when it cannot verify or access the service.
 
 ## Install from source
 
@@ -40,9 +40,9 @@ sudo dnf install python3 python3-gobject gtk4 libadwaita systemd
 
 Install `cronie` if you want to create or manage cron jobs (`sudo dnf install cronie`). Systemd user timers do not require cronie. The RPM recommends cronie but does not require it.
 
-Open **Cron jobs** from GNOME or run `~/.local/bin/cron-jobs`. To build your own RPM, install `rpm-build`, `python3-rpm-macros`, `desktop-file-utils`, and `appstream`, then run `./packaging/build-rpm.sh`. The generated packages are under `dist/rpmbuild/`.
+Open **Scheduled Jobs** from GNOME or run `~/.local/bin/scheduled-jobs`. To build your own RPM, install `rpm-build`, `python3-rpm-macros`, `desktop-file-utils`, and `appstream`, then run `./packaging/build-rpm.sh`. The generated packages are under `dist/rpmbuild/`.
 
-If you previously used `./install.sh`, remove the older `~/.local/share/applications/io.github.bfanney.CronJobs.desktop` launcher before relying on the RPM launcher. Keep the old user-local runner while any cron lines still refer to it, or edit those jobs in the app to use the packaged runner. The previous `crond-gtk` launchers remain as user-local compatibility aliases.
+The source installer removes the old **Cron Jobs** launcher and executable, and keeps its runner paths as aliases so existing schedules still run. If you switch from the source installer to the RPM, remove the user-local `~/.local/share/applications/io.github.bfanney.ScheduledJobs.desktop` launcher and `~/.local/bin/scheduled-jobs` executable so the RPM takes precedence. Keep user-local runner aliases while any scheduled lines refer to them.
 
 ## Create and run jobs
 
@@ -52,7 +52,7 @@ Paste a complete Bash one-liner into the shell command field. For example:
 cd "/home/you/Projects/example project" && source .venv/bin/activate && python task.py
 ```
 
-Cron jobs runs pasted one-liners with `/bin/bash -c`, so `cd`, `source`, and `&&` work. You can instead enter an executable and quoted arguments, plus optional working directory and virtual environment fields. Run now opens live output. For scheduled logging, new jobs use the independent runner automatically; existing jobs need individual adoption. Commands using cron's special `%` stdin syntax cannot be adopted or run through the app.
+Scheduled Jobs runs pasted one-liners with `/bin/bash -c`, so `cd`, `source`, and `&&` work. You can instead enter an executable and quoted arguments, plus optional working directory and virtual environment fields. Run now opens live output. For scheduled logging, new jobs use the independent runner automatically; existing jobs need individual adoption. Commands using cron's special `%` stdin syntax cannot be adopted or run through the app.
 
 Cron follows the machine's schedule while it is running. A cron job missed while the computer is off is **not** run later. For a systemd user timer, **Run once after missed schedules** is on by default. It catches up once after the user manager starts, normally when you sign in; it does not resume a job stopped by shutdown. Before-login operation requires enabling user lingering separately. Existing past cron output cannot be recovered. The preview is unavailable for some advanced cron expressions, but those expressions remain unchanged when saved.
 
@@ -60,11 +60,11 @@ Systemd user timers offer Hourly, Daily, Weekly, Monthly, and Custom `OnCalendar
 
 ## Data and permissions
 
-Job names, settings, backups, and run history live under `~/.local/state/crond-gtk/` with private permissions. The state directory retains its original name so existing jobs and history survive the app rename. Logs can contain sensitive output and command arguments; review them before sharing. Completed logs are limited to 20 MiB per run and are pruned after 30 runs per job or 500 MiB total.
+Job names, settings, backups, and run history live under `~/.local/state/scheduled-jobs/` with private permissions. On first use, the app moves existing state from `~/.local/state/crond-gtk/` into the new directory. If both directories already exist, it stops and asks you to resolve the conflict instead of hiding old history. Existing app-created user timers remain manageable under their original unit filenames until you remove them; new timers use `scheduled-jobs-` filenames. Logs can contain sensitive output and command arguments; review them before sharing. Completed logs are limited to 20 MiB per run and are pruned after 30 runs per job or 500 MiB total.
 
 The app calls `crontab -l` and `crontab FILE` as your user, and uses only `systemctl --user` for systemd timers. App-created unit files are stored in `$XDG_CONFIG_HOME/systemd/user` (usually `~/.config/systemd/user`). It does not request administrator privileges. If PAM or cron access policy denies your account, use **How to fix** and verify `crontab -l` in a terminal. Crontab saves make a private backup and reject an edit if another program changed the crontab after it was loaded. Unrelated crontab lines are preserved. Timer edits also reject files changed outside the app.
 
-The application ID is `io.github.bfanney.CronJobs` for compatibility with installed launchers and existing state.
+The application ID is `io.github.bfanney.ScheduledJobs`. The previous desktop entry is removed by the source installer or RPM upgrade.
 
 ## Flatpak status
 

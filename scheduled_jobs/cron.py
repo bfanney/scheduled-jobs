@@ -9,7 +9,7 @@ import re
 import subprocess
 import tempfile
 
-MARKER = re.compile(r"\s+# crond-gtk:([0-9a-f-]{36})\s*$")
+MARKER = re.compile(r"\s+# (?:scheduled-jobs|crond-gtk):([0-9a-f-]{36})\s*$")
 REVISION = re.compile(r"(?:^|\s)--revision\s+([0-9a-f-]{36})(?:\s|$)")
 ENV = re.compile(r"^\s*[A-Za-z_][A-Za-z0-9_]*\s*=")
 MACROS = {"@reboot", "@yearly", "@annually", "@monthly", "@weekly", "@daily", "@midnight", "@hourly"}
@@ -86,7 +86,7 @@ def render(schedule: str, command: str, enabled: bool, managed_id: str | None = 
         raise CronError('The command must be a single nonempty line.')
     line = f'{schedule} {command}'
     if managed_id:
-        line += f' # crond-gtk:{managed_id}'
+        line += f' # scheduled-jobs:{managed_id}'
     return line if enabled else '# ' + line
 
 
@@ -126,7 +126,7 @@ class CrontabStore:
         os.chmod(backup_dir, 0o700)
         backup = backup_dir / 'crontab-before-last-save.txt'
         _atomic_write(backup, original)
-        fd, path = tempfile.mkstemp(prefix='crond-gtk-', dir=str(backup_dir), text=True)
+        fd, path = tempfile.mkstemp(prefix='scheduled-jobs-', dir=str(backup_dir), text=True)
         try:
             with os.fdopen(fd, 'w') as out:
                 out.write(updated)

@@ -6,8 +6,8 @@ import uuid
 from pathlib import Path
 from unittest.mock import patch
 
-from crond_gtk import migration, names, runner, systemd_user
-from crond_gtk.cron import CronError, parse, render
+from scheduled_jobs import migration, names, runner, systemd_user
+from scheduled_jobs.cron import CronError, parse, render
 
 
 JOB_ID = 'c17c7a6e-7924-4a92-9748-c7054846fcbc'
@@ -33,12 +33,12 @@ class FakeTimerStore(systemd_user.UserTimerStore):
             return 'enabled\n'
         return ''
 
-    def _enabled(self, job_id):
-        timer_name, _ = systemd_user.unit_names(job_id)
+    def _enabled(self, job_id, prefix=systemd_user.PREFIX):
+        timer_name, _ = systemd_user.unit_names(job_id, prefix)
         return timer_name in self.enabled, None
 
-    def _active(self, job_id):
-        timer_name, _ = systemd_user.unit_names(job_id)
+    def _active(self, job_id, prefix=systemd_user.PREFIX):
+        timer_name, _ = systemd_user.unit_names(job_id, prefix)
         return timer_name in self.enabled, None
 
 
@@ -75,7 +75,7 @@ class TimerStoreTests(unittest.TestCase):
         self.assertEqual((jobs[0].managed_id, jobs[0].revision, jobs[0].persistent,
                           jobs[0].enabled), (JOB_ID, REVISION, True, True))
         self.store.delete(jobs[0])
-        self.assertFalse((self.store.directory / f'cron-jobs-{JOB_ID}.timer').exists())
+        self.assertFalse((self.store.directory / f'scheduled-jobs-{JOB_ID}.timer').exists())
         self.assertEqual(foreign.read_text(), 'leave me alone')
 
     def test_disabled_and_catchup_off(self):
@@ -85,10 +85,29 @@ class TimerStoreTests(unittest.TestCase):
         self.assertFalse(job.persistent)
         self.assertIn('Persistent=false', job.original_timer)
 
+    def test_previous_release_timer_is_still_managed(self):
+        service, timer = systemd_user.render_units(
+            JOB_ID, REVISION, 'daily', True, '/usr/libexec/cron-jobs-runner',
+            systemd_user.LEGACY_PREFIX)
+        self.store.directory.mkdir()
+        timer_name, service_name = systemd_user.unit_names(JOB_ID, systemd_user.LEGACY_PREFIX)
+        (self.store.directory / timer_name).write_text(timer)
+        (self.store.directory / service_name).write_text(service)
+        self.store.enabled.add(timer_name)
+        jobs, issues = self.store.read()
+        self.assertEqual(issues, [])
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0].prefix, systemd_user.LEGACY_PREFIX)
+        with patch.object(systemd_user, 'calendar', return_value=['tomorrow']):
+            self.store.save(JOB_ID, str(uuid.uuid4()), 'weekly', True, True,
+                            '/usr/libexec/scheduled-jobs-runner', jobs[0])
+        self.assertTrue((self.store.directory / timer_name).exists())
+        self.assertFalse((self.store.directory / f'scheduled-jobs-{JOB_ID}.timer').exists())
+
     def test_external_edit_blocks_change(self):
         self.save()
         job = self.store.read()[0][0]
-        path = self.store.directory / f'cron-jobs-{JOB_ID}.timer'
+        path = self.store.directory / f'scheduled-jobs-{JOB_ID}.timer'
         path.write_text(path.read_text() + '# edited outside the app\n')
         with self.assertRaisesRegex(CronError, 'changed outside'):
             self.store.delete(job)
@@ -113,7 +132,7 @@ class TimerStoreTests(unittest.TestCase):
             with self.assertRaisesRegex(CronError, 'already exists'):
                 self.store.save(JOB_ID, str(uuid.uuid4()), 'daily', True, True,
                                 '/usr/bin/true')
-        path = self.store.directory / f'cron-jobs-{JOB_ID}.timer'
+        path = self.store.directory / f'scheduled-jobs-{JOB_ID}.timer'
         path.unlink()
         path.symlink_to('/etc/passwd')
         self.assertTrue(self.store.read()[1])
@@ -123,14 +142,14 @@ class TimerStoreTests(unittest.TestCase):
             self.skipTest('systemd-analyze is not installed in this build environment')
         service, timer = systemd_user.render_units(JOB_ID, REVISION, 'daily', True,
                                                    '/usr/bin/true')
-        service_path = Path(self.tmp.name) / f'cron-jobs-{JOB_ID}.service'
-        timer_path = Path(self.tmp.name) / f'cron-jobs-{JOB_ID}.timer'
+        service_path = Path(self.tmp.name) / f'scheduled-jobs-{JOB_ID}.service'
+        timer_path = Path(self.tmp.name) / f'scheduled-jobs-{JOB_ID}.timer'
         service_path.write_text(service)
         timer_path.write_text(timer)
         result = subprocess.run(['systemd-analyze', 'verify', str(timer_path),
                                  str(service_path)], capture_output=True, text=True)
         if result.returncode and 'Operation not permitted' in result.stderr and not any(
-                name in result.stderr for name in ('cron-jobs-', 'Unknown key', 'Failed to parse')):
+                name in result.stderr for name in ('scheduled-jobs-', 'Unknown key', 'Failed to parse')):
             self.skipTest('systemd-analyze verify is restricted by this execution sandbox')
         self.assertEqual(result.returncode, 0, result.stderr)
 

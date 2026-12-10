@@ -1,5 +1,5 @@
-Name:           cron-jobs
-Version:        0.2.0
+Name:           scheduled-jobs
+Version:        0.3.0
 Release:        1%{?dist}
 Summary:        GNOME application for cron jobs and systemd user timers
 License:        MIT
@@ -15,9 +15,10 @@ Requires:       gtk4
 Requires:       libadwaita
 Requires:       systemd
 Recommends:     cronie
+Obsoletes:      cron-jobs < 0.3.0
 
 %description
-Cron jobs is a GTK 4 and libadwaita interface for the current user's crontab
+Scheduled Jobs is a GTK 4 and libadwaita interface for the current user's crontab
 and app-created systemd user timers. It can edit schedules, move managed jobs
 between schedulers, run jobs immediately, and retain private run history.
 
@@ -27,35 +28,40 @@ between schedulers, run jobs immediately, and retain private run history.
 %build
 
 %install
-install -d %{buildroot}%{python3_sitelib}/crond_gtk
-install -m 0644 crond_gtk/*.py %{buildroot}%{python3_sitelib}/crond_gtk/
+install -d %{buildroot}%{python3_sitelib}/scheduled_jobs
+install -m 0644 scheduled_jobs/*.py %{buildroot}%{python3_sitelib}/scheduled_jobs/
 install -d %{buildroot}%{_bindir} %{buildroot}%{_libexecdir}
-install -m 0755 packaging/cron-jobs %{buildroot}%{_bindir}/cron-jobs
+install -m 0755 packaging/scheduled-jobs %{buildroot}%{_bindir}/scheduled-jobs
+install -m 0755 packaging/scheduled-jobs-runner %{buildroot}%{_libexecdir}/scheduled-jobs-runner
 install -m 0755 packaging/cron-jobs-runner %{buildroot}%{_libexecdir}/cron-jobs-runner
 install -d %{buildroot}%{_datadir}/applications
-sed 's|@EXEC@|%{_bindir}/cron-jobs|' data/io.github.bfanney.CronJobs.desktop > %{buildroot}%{_datadir}/applications/io.github.bfanney.CronJobs.desktop
+sed 's|@EXEC@|%{_bindir}/scheduled-jobs|' data/io.github.bfanney.ScheduledJobs.desktop > %{buildroot}%{_datadir}/applications/io.github.bfanney.ScheduledJobs.desktop
 install -d %{buildroot}%{_datadir}/metainfo
-install -m 0644 data/io.github.bfanney.CronJobs.metainfo.xml %{buildroot}%{_datadir}/metainfo/
+install -m 0644 data/io.github.bfanney.ScheduledJobs.metainfo.xml %{buildroot}%{_datadir}/metainfo/
 install -d %{buildroot}%{_datadir}/icons/hicolor/scalable/apps %{buildroot}%{_datadir}/icons/hicolor/symbolic/apps
-install -m 0644 data/icons/hicolor/scalable/apps/io.github.bfanney.CronJobs.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/
-install -m 0644 data/icons/hicolor/symbolic/apps/io.github.bfanney.CronJobs-symbolic.svg %{buildroot}%{_datadir}/icons/hicolor/symbolic/apps/
+install -m 0644 data/icons/hicolor/scalable/apps/io.github.bfanney.ScheduledJobs.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/
+install -m 0644 data/icons/hicolor/symbolic/apps/io.github.bfanney.ScheduledJobs-symbolic.svg %{buildroot}%{_datadir}/icons/hicolor/symbolic/apps/
 
 %check
 PYTHONPATH=%{buildroot}%{python3_sitelib} /usr/bin/python3 -m unittest discover -s tests -q
-desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.bfanney.CronJobs.desktop
+desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.bfanney.ScheduledJobs.desktop
 
 %files
 %license LICENSE
 %doc README.md CHANGELOG.md
-%{_bindir}/cron-jobs
+%{_bindir}/scheduled-jobs
+%{_libexecdir}/scheduled-jobs-runner
 %{_libexecdir}/cron-jobs-runner
-%{python3_sitelib}/crond_gtk/
-%{_datadir}/applications/io.github.bfanney.CronJobs.desktop
-%{_datadir}/metainfo/io.github.bfanney.CronJobs.metainfo.xml
-%{_datadir}/icons/hicolor/scalable/apps/io.github.bfanney.CronJobs.svg
-%{_datadir}/icons/hicolor/symbolic/apps/io.github.bfanney.CronJobs-symbolic.svg
+%{python3_sitelib}/scheduled_jobs/
+%{_datadir}/applications/io.github.bfanney.ScheduledJobs.desktop
+%{_datadir}/metainfo/io.github.bfanney.ScheduledJobs.metainfo.xml
+%{_datadir}/icons/hicolor/scalable/apps/io.github.bfanney.ScheduledJobs.svg
+%{_datadir}/icons/hicolor/symbolic/apps/io.github.bfanney.ScheduledJobs-symbolic.svg
 
 %changelog
+* Thu Dec 10 2026 bfanney <4070712+bfanney@users.noreply.github.com> - 0.3.0-1
+- Rename the application and preserve access to existing jobs and history
+
 * Thu Dec 10 2026 bfanney <4070712+bfanney@users.noreply.github.com> - 0.2.0-1
 - Release systemd user timers, migration, and schedule controls
 

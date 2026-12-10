@@ -17,12 +17,12 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 from .cron import CronError, CrontabStore, Job, append_line, parse, render, replace_line, split_job
 from .next_run import job_zone, local_zone, next_run, next_two_runs
 from .schedule_helper import CRON_ORDER, MONTH_NAMES, OPTIONS, WEEKDAY_NAMES, parse_simple, render_selected
-from .systemd_user import PRESETS, TimerJob, UserTimerStore, calendar
+from .systemd_user import HEADERS, PREFIX, PRESETS, TimerJob, UserTimerStore, calendar
 from .timer_schedule_helper import TimerSelection, WEEKDAYS, parse_simple_calendar, render_calendar
 from . import access, migration, names, runner
 
-APP_ID = 'io.github.bfanney.CronJobs'
-RUNNER = os.environ.get('CRON_JOBS_RUNNER', str(Path.home() / '.local/bin/cron-jobs-runner'))
+APP_ID = 'io.github.bfanney.ScheduledJobs'
+RUNNER = os.environ.get('SCHEDULED_JOBS_RUNNER', str(Path.home() / '.local/bin/scheduled-jobs-runner'))
 
 
 def entry(title: str, value: str = '') -> Adw.EntryRow:
@@ -743,7 +743,7 @@ class MoveDialog:
 class CronWindow(Adw.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app)
-        self.set_title('Cron jobs')
+        self.set_title('Scheduled Jobs')
         self.set_default_size(980, 690)
         self.store = CrontabStore()
         self.timer_store = UserTimerStore()
@@ -769,7 +769,7 @@ class CronWindow(Adw.ApplicationWindow):
 
         sidebar = Adw.ToolbarView.new()
         sidebar_head = Adw.HeaderBar.new()
-        sidebar_head.set_title_widget(Gtk.Label.new('Cron jobs'))
+        sidebar_head.set_title_widget(Gtk.Label.new('Scheduled Jobs'))
         sidebar_head.pack_start(button('view-refresh-symbolic', 'Reload jobs', lambda *_: self.reload()))
         sidebar_head.pack_end(button('list-add-symbolic', 'New job', lambda *_: NewJobDialog(self)))
         sidebar.add_top_bar(sidebar_head)
@@ -821,7 +821,7 @@ class CronWindow(Adw.ApplicationWindow):
         self.overlay.add_toast(Adw.Toast.new(message))
 
     def error(self, message: str):
-        dialog = Adw.AlertDialog.new('Cron jobs could not complete the action', message)
+        dialog = Adw.AlertDialog.new('Scheduled Jobs could not complete the action', message)
         dialog.add_response('ok', 'OK')
         dialog.present(self)
 
@@ -829,7 +829,7 @@ class CronWindow(Adw.ApplicationWindow):
         if not self.access_issues:
             return
         detail = '\n\n'.join(f'{issue.title}\n{issue.guidance}' for issue in self.access_issues)
-        dialog = Adw.AlertDialog.new('Cron jobs needs access', detail)
+        dialog = Adw.AlertDialog.new('Scheduled Jobs needs access', detail)
         dialog.add_response('ok', 'OK')
         dialog.present(self)
 
@@ -1087,7 +1087,7 @@ class CronWindow(Adw.ApplicationWindow):
         job_id = None
         previous_names = None
         if spec:
-            job_id = line.rsplit('# crond-gtk:', 1)[1]
+            job_id = line.rsplit('# scheduled-jobs:', 1)[1]
         try:
             if spec:
                 runner.save_spec(job_id, spec, new_job.revision)
@@ -1113,10 +1113,11 @@ class CronWindow(Adw.ApplicationWindow):
         except Exception:
             names.restore(previous_names)
             try:
-                timer_text, service_text = self.timer_store._snapshot(job_id)
+                timer_text, service_text = self.timer_store._snapshot(
+                    job_id, job.prefix if job else PREFIX)
             except (CronError, OSError):
                 timer_text = service_text = None
-            marker = f'# Managed by Cron Jobs: {job_id} {revision}'
+            marker = f'# Managed by {HEADERS[job.prefix if job else PREFIX]}: {job_id} {revision}'
             if not any(text and text.startswith(marker) for text in (timer_text, service_text)):
                 runner.delete_spec(job_id, revision)
             raise
@@ -1190,7 +1191,7 @@ class CronWindow(Adw.ApplicationWindow):
         revision = str(uuid.uuid4())
         replacement = render(job.schedule, f'{shlex.quote(RUNNER)} --id {job_id} --revision {revision}', job.enabled, job_id)
         dialog = Adw.AlertDialog.new('Adopt this job for scheduled logs?',
-                                     f'Current command:\n{job.command}\n\nNew cron line:\n{replacement}\n\nThe original command will be stored privately and run by Cron jobs.')
+                                     f'Current command:\n{job.command}\n\nNew cron line:\n{replacement}\n\nThe original command will be stored privately and run by Scheduled Jobs.')
         dialog.add_response('cancel', 'Cancel')
         dialog.add_response('adopt', 'Adopt')
         dialog.set_default_response('cancel')

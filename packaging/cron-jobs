@@ -1,3 +1,0 @@
-#!/bin/sh
-export CRON_JOBS_RUNNER=/usr/libexec/cron-jobs-runner
-exec /usr/bin/python3 -m crond_gtk.app "$@"

@@ -1,4 +1,4 @@
-"""Actionable checks for host services needed by Cron jobs."""
+"""Actionable checks for host services needed by Scheduled Jobs."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -23,27 +23,27 @@ def inspect(runner_path: str, crontab_error: str | None = None) -> list[AccessIs
         issues.append(AccessIssue(
             'Host integration is unavailable',
             'This Flatpak build cannot manage the host crontab or install a host runner. '
-            'Install the native Cron jobs RPM to manage scheduled jobs. A filesystem or '
+            'Install the native Scheduled Jobs RPM to manage scheduled jobs. A filesystem or '
             'D-Bus permission override alone will not make this build work.',
         ))
     elif crontab_error:
         lower = crontab_error.lower()
         if 'not found' in lower or 'no such file' in lower:
-            action = 'Install cronie, then reopen Cron jobs.'
+            action = 'Install cronie, then reopen Scheduled Jobs.'
         elif any(word in lower for word in ('permission', 'pam', 'not allowed', 'denied')):
             action = ('Your account cannot use crontab. Ask your system administrator to '
                       'check cron access and PAM policy, then verify `crontab -l` in a terminal.')
         else:
-            action = 'Run `crontab -l` in a terminal to check cron access, then reload Cron jobs.'
+            action = 'Run `crontab -l` in a terminal to check cron access, then reload Scheduled Jobs.'
         issues.append(AccessIssue('Cannot access your crontab', f'{action}\n\nError: {crontab_error}'))
     elif shutil.which('crontab') is None:
-        issues.append(AccessIssue('crontab is missing', 'Install cronie, then reopen Cron jobs.'))
+        issues.append(AccessIssue('crontab is missing', 'Install cronie, then reopen Scheduled Jobs.'))
 
     if not sandboxed and (not Path(runner_path).is_file() or not os.access(runner_path, os.X_OK)):
         issues.append(AccessIssue(
             'Scheduled logging runner is missing',
-            f'Cron jobs cannot run newly created or adopted jobs on a schedule because '
-            f'{runner_path} is missing or not executable. Reinstall Cron jobs with the '
+            f'Scheduled Jobs cannot run newly created or adopted jobs on a schedule because '
+            f'{runner_path} is missing or not executable. Reinstall Scheduled Jobs with the '
             'RPM or run ./install.sh from its source directory. Existing unmodified cron '
             'entries are unaffected.',
         ))
@@ -65,7 +65,7 @@ def inspect_crond(sandboxed: bool = False) -> AccessIssue | None:
         return AccessIssue(
             'Cannot verify crond',
             'systemctl is unavailable. Check whether your system runs crond using its '
-            'service manager; Cron jobs cannot confirm that scheduled jobs will run.',
+            'service manager; Scheduled Jobs cannot confirm that scheduled jobs will run.',
         )
     try:
         command = (['flatpak-spawn', '--host'] if sandboxed else []) + [
@@ -125,14 +125,14 @@ def inspect_user_systemd(runner_path: str) -> list[AccessIssue]:
     issues = []
     if os.path.exists('/.flatpak-info'):
         return [AccessIssue('Systemd user timers unavailable',
-                            'Install the native Cron Jobs RPM or use the source installer. '
+                            'Install the native Scheduled Jobs RPM or use the source installer. '
                             'This Flatpak cannot install host user units.')]
     if not Path(runner_path).is_file() or not os.access(runner_path, os.X_OK):
         issues.append(AccessIssue('Scheduled logging runner is missing',
-                                  f'Reinstall Cron Jobs so {runner_path} is executable.'))
+                                  f'Reinstall Scheduled Jobs so {runner_path} is executable.'))
     if shutil.which('systemctl') is None or shutil.which('systemd-analyze') is None:
         issues.append(AccessIssue('Systemd user timers unavailable',
-                                  'Install systemd and reopen Cron Jobs.'))
+                                  'Install systemd and reopen Scheduled Jobs.'))
         return issues
     unit_dir = user_unit_dir()
     writable = unit_dir

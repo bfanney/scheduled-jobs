@@ -2,7 +2,7 @@ from datetime import datetime
 import unittest
 from zoneinfo import ZoneInfo
 
-from crond_gtk.next_run import job_zone, next_run, next_two_runs
+from scheduled_jobs.next_run import job_zone, next_run, next_two_runs
 
 
 EASTERN = ZoneInfo('America/New_York')

@@ -1,7 +1,7 @@
 import unittest
 
-from crond_gtk.cron import CronError
-from crond_gtk.schedule_helper import OPTIONS, parse_simple, render_selected
+from scheduled_jobs.cron import CronError
+from scheduled_jobs.schedule_helper import OPTIONS, parse_simple, render_selected
 
 
 class ScheduleHelperTests(unittest.TestCase):

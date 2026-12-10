@@ -18,14 +18,14 @@ jobs:
       - name: Test source and metadata
         run: |
           PYTHONPATH=. python3 -m unittest discover -s tests -q
-          desktop-file-validate data/io.github.bfanney.CronJobs.desktop
-          appstreamcli validate --no-net data/io.github.bfanney.CronJobs.metainfo.xml
+          desktop-file-validate data/io.github.bfanney.ScheduledJobs.desktop
+          appstreamcli validate --no-net data/io.github.bfanney.ScheduledJobs.metainfo.xml
       - name: Build RPM
         run: ./packaging/build-rpm.sh
       - name: Upload RPMs
         uses: actions/upload-artifact@v4
         with:
-          name: cron-jobs-rpms
+          name: scheduled-jobs-rpms
           path: |
             dist/rpmbuild/RPMS/noarch/*.rpm
             dist/rpmbuild/SRPMS/*.rpm

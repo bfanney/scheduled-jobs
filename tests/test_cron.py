@@ -8,8 +8,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from crond_gtk.cron import CronError, CrontabStore, append_line, parse, render, replace_line, validate_schedule
-from crond_gtk import runner
+from scheduled_jobs.cron import CronError, CrontabStore, append_line, parse, render, replace_line, validate_schedule
+from scheduled_jobs import runner
 
 
 class CronTests(unittest.TestCase):
@@ -26,10 +26,15 @@ class CronTests(unittest.TestCase):
         job = parse(render('@hourly', '/tmp/a', True, uid) + '\n')[0]
         self.assertEqual((job.schedule, job.command, job.managed_id), ('@hourly', '/tmp/a', uid))
 
+    def test_previous_release_marker_keeps_job_managed(self):
+        uid = 'c17c7a6e-7924-4a92-9748-c7054846fcbc'
+        job = parse(f'@daily /usr/libexec/cron-jobs-runner --id {uid} # crond-gtk:{uid}\n')[0]
+        self.assertEqual(job.managed_id, uid)
+
     def test_revision_is_parsed_without_changing_job_identity(self):
         uid = 'c17c7a6e-7924-4a92-9748-c7054846fcbc'
         revision = 'e55b6713-dca9-4dc7-bae8-714c8ebadff7'
-        job = parse(render('@daily', f'/usr/libexec/cron-jobs-runner --id {uid} --revision {revision}', True, uid) + '\n')[0]
+        job = parse(render('@daily', f'/usr/libexec/scheduled-jobs-runner --id {uid} --revision {revision}', True, uid) + '\n')[0]
         self.assertEqual(job.identity, uid)
         self.assertEqual(job.revision, revision)
 
@@ -50,7 +55,7 @@ class CronTests(unittest.TestCase):
 
     def test_save_uses_temp_file_and_keeps_backup(self):
         store = CrontabStore()
-        with tempfile.TemporaryDirectory() as tmp, patch.object(store, 'read', return_value='old\n'), patch('crond_gtk.cron.subprocess.run') as call:
+        with tempfile.TemporaryDirectory() as tmp, patch.object(store, 'read', return_value='old\n'), patch('scheduled_jobs.cron.subprocess.run') as call:
             call.return_value.returncode = 0
             store.save('old\n', 'new\n', Path(tmp))
             self.assertEqual((Path(tmp) / 'crontab-before-last-save.txt').read_text(), 'old\n')
@@ -60,13 +65,27 @@ class CronTests(unittest.TestCase):
         source = '0 3 * * 2,4 /bin/sh -c "echo hello world"\n'
         job = parse(source)[0]
         uid = 'c17c7a6e-7924-4a92-9748-c7054846fcbc'
-        line = render(job.schedule, f'/home/user/.local/bin/crond-gtk-runner --id {uid}', job.enabled, uid)
+        line = render(job.schedule, f'/home/user/.local/bin/scheduled-jobs-runner --id {uid}', job.enabled, uid)
         updated = replace_line(source, job.line, line)
         self.assertEqual(parse(updated)[0].managed_id, uid)
         self.assertEqual(job.command, '/bin/sh -c "echo hello world"')
 
 
 class RunnerTests(unittest.TestCase):
+    def test_legacy_state_moves_with_names_and_job_settings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old = Path(tmp) / 'crond-gtk'
+            old.mkdir()
+            (old / 'jobs').mkdir()
+            (old / 'names.json').write_text('{"job": "Morning report"}')
+            (old / 'jobs' / 'job.json').write_text('{"kind": "shell", "command": "true"}')
+            new = Path(tmp) / 'scheduled-jobs'
+            with patch.object(runner, 'STATE', new):
+                self.assertEqual(runner.state_dir(), new)
+                self.assertFalse(old.exists())
+                self.assertEqual((new / 'names.json').read_text(), '{"job": "Morning report"}')
+                self.assertEqual(runner.load_spec('job')['command'], 'true')
+
     def test_versioned_spec_preserves_previous_command(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(runner, 'STATE', Path(tmp)):
             job = 'c17c7a6e-7924-4a92-9748-c7054846fcbc'
@@ -86,7 +105,7 @@ class RunnerTests(unittest.TestCase):
             new = '05827297-5a34-4f05-afee-dd69fc9063a5'
             runner.save_spec(job, {'kind': 'shell', 'command': 'printf old'}, old)
             runner.save_spec(job, {'kind': 'shell', 'command': 'printf new'}, new)
-            with patch.object(sys, 'argv', ['cron-jobs-runner', '--id', job, '--revision', old]):
+            with patch.object(sys, 'argv', ['scheduled-jobs-runner', '--id', job, '--revision', old]):
                 self.assertEqual(runner.main(), 0)
             self.assertEqual(Path(runner.list_runs(job)[0]['output']).read_text(), 'old')
 
@@ -115,7 +134,7 @@ class RunnerTests(unittest.TestCase):
 
     def test_detached_request_records_completion(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {'XDG_STATE_HOME': tmp}), \
-                patch.object(runner, 'STATE', Path(tmp) / 'crond-gtk'):
+                patch.object(runner, 'STATE', Path(tmp) / 'scheduled-jobs'):
             spec = {'kind': 'new', 'executable': sys.executable,
                     'arguments': '-c "print(123)"', 'cwd': tmp, 'venv': ''}
             meta, child = runner.request_run('manual-job', spec)

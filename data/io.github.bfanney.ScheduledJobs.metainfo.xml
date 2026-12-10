@@ -1,24 +1,25 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>io.github.bfanney.CronJobs</id>
+  <id>io.github.bfanney.ScheduledJobs</id>
   <metadata_license>MIT</metadata_license>
   <project_license>MIT</project_license>
-  <url type="homepage">https://github.com/bfanney/cron_jobs</url>
+  <url type="homepage">https://github.com/bfanney/scheduled-jobs</url>
   <developer id="io.github.bfanney">
-    <name>Cron jobs contributors</name>
+    <name>Scheduled Jobs contributors</name>
   </developer>
-  <name>Cron jobs</name>
+  <name>Scheduled Jobs</name>
   <summary>Manage cron jobs and systemd user timers</summary>
   <description>
-    <p>Cron jobs is a GNOME application for managing the current user's crontab and systemd user timers created by the app. Create and edit schedules, run jobs immediately, and follow their output while they run.</p>
+    <p>Scheduled Jobs is a GNOME application for managing the current user's crontab and systemd user timers created by the app. Create and edit schedules, run jobs immediately, and follow their output while they run.</p>
     <p>Choose either scheduler or use both. Move app-managed jobs between them after reviewing the schedule. Existing cron entries remain unchanged until you edit or adopt them.</p>
   </description>
-  <launchable type="desktop-id">io.github.bfanney.CronJobs.desktop</launchable>
+  <launchable type="desktop-id">io.github.bfanney.ScheduledJobs.desktop</launchable>
   <categories>
     <category>Utility</category>
   </categories>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.3.0" date="2026-12-10"/>
     <release version="0.2.0" date="2026-12-10"/>
     <release version="0.1.0" date="2026-12-10"/>
   </releases>

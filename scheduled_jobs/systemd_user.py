@@ -1,4 +1,4 @@
-"""Only the current user's timer units created by Cron Jobs."""
+"""Only the current user's timer units created by Scheduled Jobs."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -11,9 +11,11 @@ import uuid
 
 from .cron import CronError, _atomic_write
 
-PREFIX = 'cron-jobs-'
-UNIT_NAME = re.compile(r'^cron-jobs-([0-9a-f-]{36})\.timer$')
-HEADER = re.compile(r'^# Managed by Cron Jobs: ([0-9a-f-]{36}) ([0-9a-f-]{36})$')
+PREFIX = 'scheduled-jobs-'
+LEGACY_PREFIX = 'cron-jobs-'
+PREFIXES = (PREFIX, LEGACY_PREFIX)
+HEADERS = {PREFIX: 'Scheduled Jobs', LEGACY_PREFIX: 'Cron Jobs'}
+UNIT_NAME = re.compile(r'^(?:scheduled-jobs|cron-jobs)-([0-9a-f-]{36})\.timer$')
 PRESETS = {
     'Hourly': 'hourly',
     'Daily': 'daily',
@@ -39,9 +41,11 @@ def _uuid(value: str) -> str:
     return value
 
 
-def unit_names(job_id: str) -> tuple[str, str]:
+def unit_names(job_id: str, prefix: str = PREFIX) -> tuple[str, str]:
     _uuid(job_id)
-    return f'{PREFIX}{job_id}.timer', f'{PREFIX}{job_id}.service'
+    if prefix not in PREFIXES:
+        raise CronError('Unknown app timer prefix.')
+    return f'{prefix}{job_id}.timer', f'{prefix}{job_id}.service'
 
 
 def _run(args: list[str]) -> subprocess.CompletedProcess:
@@ -72,20 +76,22 @@ def _quoted(value: str) -> str:
 
 
 def render_units(job_id: str, revision: str, schedule: str, persistent: bool,
-                 runner_path: str) -> tuple[str, str]:
+                 runner_path: str, prefix: str = PREFIX) -> tuple[str, str]:
     _uuid(job_id)
     _uuid(revision)
+    unit_names(job_id, prefix)
     if not Path(runner_path).is_absolute() or any(c in runner_path for c in '\n\r'):
         raise CronError('The scheduled runner needs an absolute path.')
     if not schedule or any(c in schedule for c in '\n\r'):
         raise CronError('Enter one systemd calendar expression.')
-    marker = f'# Managed by Cron Jobs: {job_id} {revision}\n'
-    service = (marker + '[Unit]\nDescription=Cron Jobs task ' + job_id + '\n\n'
+    name = HEADERS[prefix]
+    marker = f'# Managed by {name}: {job_id} {revision}\n'
+    service = (marker + '[Unit]\nDescription=' + name + ' task ' + job_id + '\n\n'
                '[Service]\nType=oneshot\nExecStart=' + _quoted(runner_path) +
                f' --id {job_id} --revision {revision}\n')
-    timer = (marker + '[Unit]\nDescription=Cron Jobs timer ' + job_id + '\n\n'
+    timer = (marker + '[Unit]\nDescription=' + name + ' timer ' + job_id + '\n\n'
              '[Timer]\nOnCalendar=' + schedule + '\nPersistent=' +
-             ('true' if persistent else 'false') + '\nUnit=' + PREFIX + job_id +
+             ('true' if persistent else 'false') + '\nUnit=' + prefix + job_id +
              '.service\n\n[Install]\nWantedBy=timers.target\n')
     return service, timer
 
@@ -101,6 +107,7 @@ class TimerJob:
     original_timer: str
     state_error: str | None = None
     active: bool | None = None
+    prefix: str = PREFIX
 
     @property
     def identity(self) -> str:
@@ -118,29 +125,31 @@ class UserTimerStore:
     def __init__(self, directory: Path | None = None):
         self.directory = directory or user_unit_dir()
 
-    def _paths(self, job_id: str) -> tuple[Path, Path]:
-        timer_name, service_name = unit_names(job_id)
+    def _paths(self, job_id: str, prefix: str = PREFIX) -> tuple[Path, Path]:
+        timer_name, service_name = unit_names(job_id, prefix)
         return self.directory / timer_name, self.directory / service_name
 
     def _ctl(self, *args: str) -> str:
         return _run(['systemctl', '--user', *args]).stdout
 
-    def _snapshot(self, job_id: str) -> tuple[str | None, str | None]:
-        timer, service = self._paths(job_id)
+    def _snapshot(self, job_id: str, prefix: str = PREFIX) -> tuple[str | None, str | None]:
+        timer, service = self._paths(job_id, prefix)
         if timer.is_symlink() or service.is_symlink():
             raise CronError('App timer files cannot be symbolic links.')
         return (timer.read_text() if timer.exists() else None,
                 service.read_text() if service.exists() else None)
 
-    def _owned(self, job_id: str, timer: str, service: str) -> str:
-        headers = [HEADER.fullmatch(value.splitlines()[0]) if value.splitlines() else None
+    def _owned(self, job_id: str, timer: str, service: str, prefix: str = PREFIX) -> str:
+        header = re.compile(r'^# Managed by ' + re.escape(HEADERS[prefix]) +
+                            r': ([0-9a-f-]{36}) ([0-9a-f-]{36})$')
+        headers = [header.fullmatch(value.splitlines()[0]) if value.splitlines() else None
                    for value in (timer, service)]
         if not all(headers) or any(match.group(1) != job_id for match in headers):
-            raise CronError('The unit files are not a matching Cron Jobs timer.')
+            raise CronError('The unit files are not a matching Scheduled Jobs timer.')
         if headers[0].group(2) != headers[1].group(2):
             raise CronError('The timer and service revisions differ.')
         revision = _uuid(headers[0].group(2))
-        expected_service = f'{PREFIX}{job_id}.service'
+        expected_service = f'{prefix}{job_id}.service'
         if _field(timer, 'Unit') != expected_service:
             raise CronError('The timer targets a different service.')
         line = _field(service, 'ExecStart')
@@ -153,13 +162,13 @@ class UserTimerStore:
             raise CronError('The service command cannot be read safely.') from exc
         persistent = _field(timer, 'Persistent').lower() == 'true'
         generated_service, generated_timer = render_units(
-            job_id, revision, _field(timer, 'OnCalendar'), persistent, runner_path)
+            job_id, revision, _field(timer, 'OnCalendar'), persistent, runner_path, prefix)
         if service != generated_service or timer != generated_timer:
-            raise CronError('This unit differs from the files created by Cron Jobs.')
+            raise CronError('This unit differs from the files created by Scheduled Jobs.')
         return revision
 
-    def _enabled(self, job_id: str) -> tuple[bool, str | None]:
-        timer_name, _ = unit_names(job_id)
+    def _enabled(self, job_id: str, prefix: str = PREFIX) -> tuple[bool, str | None]:
+        timer_name, _ = unit_names(job_id, prefix)
         try:
             result = subprocess.run(['systemctl', '--user', 'is-enabled', timer_name],
                                     capture_output=True, text=True, timeout=8)
@@ -172,8 +181,8 @@ class UserTimerStore:
             return False, None
         return False, result.stderr.strip() or 'Could not determine whether this timer is enabled.'
 
-    def _active(self, job_id: str) -> tuple[bool | None, str | None]:
-        timer_name, _ = unit_names(job_id)
+    def _active(self, job_id: str, prefix: str = PREFIX) -> tuple[bool | None, str | None]:
+        timer_name, _ = unit_names(job_id, prefix)
         try:
             result = subprocess.run(['systemctl', '--user', 'is-active', timer_name],
                                     capture_output=True, text=True, timeout=8)
@@ -190,47 +199,50 @@ class UserTimerStore:
         jobs, issues = [], []
         if not self.directory.exists():
             return jobs, issues
-        for path in sorted(self.directory.glob(PREFIX + '*.service')):
-            match = re.fullmatch(r'cron-jobs-([0-9a-f-]{36})\.service', path.name)
-            if match and not (self.directory / f'{PREFIX}{match.group(1)}.timer').exists():
-                issues.append(f'{path.name}: The paired timer file is missing.')
-        for path in sorted(self.directory.glob(PREFIX + '*.timer')):
-            match = UNIT_NAME.fullmatch(path.name)
-            if not match:
-                continue
-            job_id = match.group(1)
-            try:
-                _uuid(job_id)
-                timer, service = self._snapshot(job_id)
-                if timer is None or service is None:
-                    raise CronError('The paired service file is missing.')
-                revision = self._owned(job_id, timer, service)
-                persistent = _field(timer, 'Persistent').lower() == 'true'
-                enabled, state_error = self._enabled(job_id)
-                active, active_error = self._active(job_id)
-                state_error = state_error or active_error
-                jobs.append(TimerJob(_field(timer, 'OnCalendar'), enabled,
-                                     job_id, revision, persistent, service, timer, state_error, active))
-                if state_error:
-                    issues.append(f'{path.name}: {state_error}')
-                elif enabled and not active:
-                    issues.append(f'{path.name}: Enabled but not active. Run systemctl --user start {path.name}.')
-            except (CronError, OSError) as exc:
-                issues.append(f'{path.name}: {exc}')
+        for prefix in PREFIXES:
+            for path in sorted(self.directory.glob(prefix + '*.service')):
+                match = re.fullmatch(re.escape(prefix) + r'([0-9a-f-]{36})\.service', path.name)
+                if match and not (self.directory / f'{prefix}{match.group(1)}.timer').exists():
+                    issues.append(f'{path.name}: The paired timer file is missing.')
+            for path in sorted(self.directory.glob(prefix + '*.timer')):
+                match = UNIT_NAME.fullmatch(path.name)
+                if not match:
+                    continue
+                job_id = match.group(1)
+                try:
+                    _uuid(job_id)
+                    timer, service = self._snapshot(job_id, prefix)
+                    if timer is None or service is None:
+                        raise CronError('The paired service file is missing.')
+                    revision = self._owned(job_id, timer, service, prefix)
+                    persistent = _field(timer, 'Persistent').lower() == 'true'
+                    enabled, state_error = self._enabled(job_id, prefix)
+                    active, active_error = self._active(job_id, prefix)
+                    state_error = state_error or active_error
+                    jobs.append(TimerJob(_field(timer, 'OnCalendar'), enabled,
+                                         job_id, revision, persistent, service, timer,
+                                         state_error, active, prefix))
+                    if state_error:
+                        issues.append(f'{path.name}: {state_error}')
+                    elif enabled and not active:
+                        issues.append(f'{path.name}: Enabled but not active. Run systemctl --user start {path.name}.')
+                except (CronError, OSError) as exc:
+                    issues.append(f'{path.name}: {exc}')
         return jobs, issues
 
     def assert_current(self, job: TimerJob) -> None:
         if job.state_error:
             raise CronError('Cannot determine this timer’s state. Resolve the user manager error and reload.')
-        current_timer, current_service = self._snapshot(job.managed_id)
+        current_timer, current_service = self._snapshot(job.managed_id, job.prefix)
         if current_timer != job.original_timer or current_service != job.original_service:
-            raise CronError('This systemd user timer changed outside Cron Jobs. Reload before editing.')
-        enabled, state_error = self._enabled(job.managed_id)
+            raise CronError('This systemd user timer changed outside Scheduled Jobs. Reload before editing.')
+        enabled, state_error = self._enabled(job.managed_id, job.prefix)
         if state_error or enabled != job.enabled:
             raise CronError('This timer’s enabled state changed. Reload before editing.')
 
-    def _write(self, job_id: str, timer: str | None, service: str | None) -> None:
-        timer_path, service_path = self._paths(job_id)
+    def _write(self, job_id: str, timer: str | None, service: str | None,
+               prefix: str = PREFIX) -> None:
+        timer_path, service_path = self._paths(job_id, prefix)
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         for path, value in ((service_path, service), (timer_path, timer)):
             if value is None:
@@ -241,30 +253,32 @@ class UserTimerStore:
 
     def set_enabled(self, job: TimerJob, enabled: bool) -> None:
         self.assert_current(job)
-        timer_name, _ = unit_names(job.managed_id)
+        timer_name, _ = unit_names(job.managed_id, job.prefix)
         self._ctl('enable' if enabled else 'disable', '--now', timer_name)
 
     def save(self, job_id: str, revision: str, schedule: str, persistent: bool,
              enabled: bool, runner_path: str, previous: TimerJob | None = None) -> None:
         calendar(schedule)
-        timer_name, _ = unit_names(job_id)
-        old_timer, old_service = self._snapshot(job_id)
+        prefix = previous.prefix if previous else PREFIX
+        timer_name, _ = unit_names(job_id, prefix)
+        old_timer, old_service = self._snapshot(job_id, prefix)
         if previous:
             self.assert_current(previous)
-        elif old_timer is not None or old_service is not None:
+        elif any(any(item is not None for item in self._snapshot(job_id, candidate))
+                 for candidate in PREFIXES):
             raise CronError('An app-named timer already exists. No files were changed.')
-        new_service, new_timer = render_units(job_id, revision, schedule, persistent, runner_path)
+        new_service, new_timer = render_units(job_id, revision, schedule, persistent, runner_path, prefix)
         old_enabled = previous.enabled if previous else False
         try:
             if previous and previous.enabled:
                 self._ctl('disable', '--now', timer_name)
-            self._write(job_id, new_timer, new_service)
+            self._write(job_id, new_timer, new_service, prefix)
             if enabled:
                 self._ctl('enable', '--now', timer_name)
         except (CronError, OSError) as exc:
             try:
                 self._ctl('disable', '--now', timer_name)
-                self._write(job_id, old_timer, old_service)
+                self._write(job_id, old_timer, old_service, prefix)
                 if old_enabled:
                     self._ctl('enable', '--now', timer_name)
             except (CronError, OSError) as rollback:
@@ -273,17 +287,17 @@ class UserTimerStore:
 
     def delete(self, job: TimerJob) -> None:
         self.assert_current(job)
-        timer_name, _ = unit_names(job.managed_id)
+        timer_name, _ = unit_names(job.managed_id, job.prefix)
         try:
             self._ctl('disable', '--now', timer_name)
             try:
                 self._ctl('clean', '--what=state', timer_name)
             except CronError:
                 pass  # A missing timestamp must not prevent removing the timer.
-            self._write(job.managed_id, None, None)
+            self._write(job.managed_id, None, None, job.prefix)
         except (CronError, OSError) as exc:
             try:
-                self._write(job.managed_id, job.original_timer, job.original_service)
+                self._write(job.managed_id, job.original_timer, job.original_service, job.prefix)
                 if job.enabled:
                     self._ctl('enable', '--now', timer_name)
             except (CronError, OSError) as rollback:

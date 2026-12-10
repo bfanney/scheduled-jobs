@@ -4,8 +4,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from crond_gtk import access
-from crond_gtk.cron import CronError, CrontabStore
+from scheduled_jobs import access
+from scheduled_jobs.cron import CronError, CrontabStore
 
 
 class AccessTests(unittest.TestCase):
@@ -27,14 +27,14 @@ class AccessTests(unittest.TestCase):
                 patch.object(access, 'inspect_crond', return_value=None):
             issues = access.inspect('/does/not/exist')
         self.assertEqual(len(issues), 1)
-        self.assertIn('Reinstall Cron jobs', issues[0].guidance)
+        self.assertIn('Reinstall Scheduled Jobs', issues[0].guidance)
 
     def test_flatpak_does_not_suggest_permission_override_as_complete_fix(self):
         with patch.object(access.os.path, 'exists', return_value=True), \
                 patch.object(access, 'inspect_crond', return_value=None):
             issues = access.inspect('/does/not/exist', 'crontab: command not found')
         self.assertEqual(len(issues), 1)
-        self.assertIn('native Cron jobs RPM', issues[0].guidance)
+        self.assertIn('native Scheduled Jobs RPM', issues[0].guidance)
         self.assertIn('alone will not make this build work', issues[0].guidance)
 
     def test_flatpak_queries_host_or_reports_why_it_cannot(self):
@@ -78,7 +78,7 @@ class AccessTests(unittest.TestCase):
         self.assertEqual(issue.title, 'Cannot verify crond')
 
     def test_missing_crontab_becomes_displayable_error(self):
-        with patch('crond_gtk.cron.subprocess.run', side_effect=FileNotFoundError('crontab')):
+        with patch('scheduled_jobs.cron.subprocess.run', side_effect=FileNotFoundError('crontab')):
             with self.assertRaisesRegex(CronError, 'Could not run crontab'):
                 CrontabStore().read()
 

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Scheduled Jobs
+Comment=Manage cron jobs and systemd user timers
+Exec=@EXEC@
+Icon=io.github.bfanney.ScheduledJobs
+Terminal=false
+Categories=Utility;
+Keywords=cron;systemd;timers;schedule;tasks;jobs;
+StartupNotify=true

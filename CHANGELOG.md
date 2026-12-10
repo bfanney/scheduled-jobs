@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 — 2026-12-10
+
+- Rename the app to Scheduled Jobs, including its executable, package, application ID, and repository.
+- Move private job state and history to the new folder on first use.
+- Continue managing previously created cron jobs and user timers through compatibility runner paths.
+
 ## 0.2.0 — 2026-12-10
 
 - Add visual time and day controls to the systemd timer editor.
