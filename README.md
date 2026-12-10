@@ -34,7 +34,7 @@ Open **Cron jobs** from GNOME or run `cron-jobs`. If `crond` is installed but di
 On Fedora, install the runtime packages and run the user-local installer from this repository:
 
 ```sh
-sudo dnf install python3 python3-gobject gtk4 libadwaita
+sudo dnf install python3 python3-gobject gtk4 libadwaita systemd
 ./install.sh
 ```
 

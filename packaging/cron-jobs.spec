@@ -13,6 +13,7 @@ Requires:       python3
 Requires:       python3-gobject
 Requires:       gtk4
 Requires:       libadwaita
+Requires:       systemd
 Recommends:     cronie
 
 %description
