@@ -1,4 +1,4 @@
-"""Native GTK 4/libadwaita interface for the current user's crontab."""
+"""Native GTK 4/libadwaita interface for cron and systemd user timers."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -15,9 +15,10 @@ gi.require_version('Adw', '1')
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 from .cron import CronError, CrontabStore, Job, append_line, parse, render, replace_line, split_job
-from .next_run import job_zone, next_run, next_two_runs
+from .next_run import job_zone, local_zone, next_run, next_two_runs
 from .schedule_helper import CRON_ORDER, MONTH_NAMES, OPTIONS, WEEKDAY_NAMES, parse_simple, render_selected
-from . import access, names, runner
+from .systemd_user import PRESETS, TimerJob, UserTimerStore, calendar
+from . import access, migration, names, runner
 
 APP_ID = 'io.github.bfanney.CronJobs'
 RUNNER = os.environ.get('CRON_JOBS_RUNNER', str(Path.home() / '.local/bin/cron-jobs-runner'))
@@ -289,7 +290,7 @@ class JobDialog:
         self.managed = bool(job and job.managed_id)
         self.spec = runner.load_spec(job.managed_id, job.revision) if self.managed else {}
         self.dialog = Adw.Dialog.new()
-        self.dialog.set_title('Edit job' if job else 'New job')
+        self.dialog.set_title('Edit cron job' if job else 'New cron job')
         self.dialog.set_content_width(570)
         self.dialog.set_content_height(620)
         toolbar = Adw.ToolbarView.new()
@@ -434,15 +435,256 @@ class JobDialog:
             self.owner.error(str(exc))
 
 
+class NewJobDialog:
+    """Make the different missed-run behavior visible before creating a job."""
+
+    def __init__(self, owner: 'CronWindow'):
+        self.dialog = Adw.Dialog.new()
+        self.dialog.set_title('Choose a scheduler')
+        self.dialog.set_content_width(520)
+        toolbar = Adw.ToolbarView.new()
+        toolbar.add_top_bar(Adw.HeaderBar.new())
+        body = Gtk.Box.new(Gtk.Orientation.VERTICAL, 16)
+        for margin in ('top', 'bottom', 'start', 'end'):
+            getattr(body, f'set_margin_{margin}')(18)
+        group = Adw.PreferencesGroup.new()
+        group.set_title('New job')
+        group.set_description('You can use cron jobs and systemd user timers together.')
+        body.append(group)
+        for title, description, available, scheduler in (
+            ('Cron job', 'Runs while the computer is on. Missed schedules are skipped.',
+             owner.cron_available, 'cron'),
+            ('Systemd user timer', 'Can run once after missed schedules when you sign in.',
+             owner.timer_available, 'timer'),
+        ):
+            row = action_row(title, description if available else
+                             description + ' Currently unavailable; see How to fix.')
+            choose = Gtk.Button.new_with_label('Choose')
+            choose.set_valign(Gtk.Align.CENTER)
+            choose.set_sensitive(available)
+            choose.connect('clicked', self._choose, owner, scheduler)
+            row.add_suffix(choose)
+            group.add(row)
+        toolbar.set_content(body)
+        self.dialog.set_child(toolbar)
+        self.dialog.present(owner)
+
+    def _choose(self, _button, owner: 'CronWindow', scheduler: str):
+        self.dialog.close()
+        if scheduler == 'cron':
+            JobDialog(owner, None)
+        else:
+            TimerDialog(owner, None)
+
+
+class TimerDialog:
+    def __init__(self, owner: 'CronWindow', job: TimerJob | None):
+        self.owner, self.job = owner, job
+        self.spec = runner.load_spec(job.managed_id, job.revision) if job else {}
+        self.dialog = Adw.Dialog.new()
+        self.dialog.set_title('Edit systemd user timer' if job else 'New systemd user timer')
+        self.dialog.set_content_width(570)
+        self.dialog.set_content_height(600)
+        toolbar = Adw.ToolbarView.new()
+        head = Adw.HeaderBar.new()
+        save = Gtk.Button.new_with_label('Save')
+        save.add_css_class('suggested-action')
+        save.connect('clicked', self.save)
+        head.pack_end(save)
+        toolbar.add_top_bar(head)
+        outer = Gtk.ScrolledWindow.new()
+        body = Gtk.Box.new(Gtk.Orientation.VERTICAL, 18)
+        for margin in ('top', 'bottom', 'start', 'end'):
+            getattr(body, f'set_margin_{margin}')(18)
+        outer.set_child(body)
+        toolbar.set_content(outer)
+        self.dialog.set_child(toolbar)
+
+        identity = Adw.PreferencesGroup.new()
+        identity.set_title('Task')
+        body.append(identity)
+        self.name = entry('Name (optional)', names.get_name(job.identity) if job else '')
+        identity.add(self.name)
+
+        schedule_group = Adw.PreferencesGroup.new()
+        schedule_group.set_title('Systemd user timer schedule')
+        schedule_group.set_description('Runs under your account. Before-login runs require lingering, which this app does not change.')
+        body.append(schedule_group)
+        preset_row = Adw.ActionRow.new()
+        preset_row.set_title('Frequency')
+        self.preset = Gtk.DropDown.new_from_strings([*PRESETS, 'Custom'])
+        self.preset.set_valign(Gtk.Align.CENTER)
+        preset_row.add_suffix(self.preset)
+        schedule_group.add(preset_row)
+        self.schedule = entry('OnCalendar', job.schedule if job else 'daily')
+        schedule_group.add(self.schedule)
+        initial = next((index for index, value in enumerate(PRESETS.values())
+                        if value == self.schedule.get_text()), len(PRESETS))
+        self.preset.set_selected(initial)
+        self.preset.connect('notify::selected', self._preset_changed)
+        self.schedule.connect('notify::text', self._schedule_changed)
+        preview = Gtk.Button.new_with_label('Preview next runs')
+        preview.set_halign(Gtk.Align.START)
+        preview.connect('clicked', self._preview)
+        body.append(preview)
+        self.preview_label = Gtk.Label.new('')
+        self.preview_label.set_xalign(0)
+        self.preview_label.set_wrap(True)
+        body.append(self.preview_label)
+        self.persistent = Adw.SwitchRow.new()
+        self.persistent.set_title('Run once after missed schedules')
+        self.persistent.set_subtitle('Catches up after the user manager starts; does not resume an interrupted run.')
+        self.persistent.set_active(job.persistent if job else True)
+        schedule_group.add(self.persistent)
+
+        command_group = Adw.PreferencesGroup.new()
+        command_group.set_title('Command')
+        body.append(command_group)
+        self.existing = self.spec.get('kind') == 'existing'
+        if self.existing:
+            self.command = entry('Shell command', self.spec.get('command', ''))
+            command_group.add(self.command)
+        else:
+            self.shell_command = entry('Shell command (paste a one-liner)', self.spec.get('command', ''))
+            self.executable = entry('Executable', self.spec.get('executable', ''))
+            self.arguments = entry('Arguments', self.spec.get('arguments', ''))
+            self.cwd = entry('Working directory', self.spec.get('cwd', ''))
+            self.venv = entry('Virtual environment', self.spec.get('venv', ''))
+            for row in (self.shell_command, self.executable, self.arguments, self.cwd, self.venv):
+                command_group.add(row)
+            command_group.set_description('Use a shell one-liner or the executable fields.')
+        self.enabled = Adw.SwitchRow.new()
+        self.enabled.set_title('Enabled')
+        self.enabled.set_active(job.enabled if job else True)
+        command_group.add(self.enabled)
+        self.dialog.present(owner)
+
+    def _preset_changed(self, *_):
+        index = self.preset.get_selected()
+        if index < len(PRESETS):
+            self.schedule.set_text(list(PRESETS.values())[index])
+
+    def _schedule_changed(self, *_):
+        text = self.schedule.get_text()
+        index = next((i for i, value in enumerate(PRESETS.values()) if value == text), len(PRESETS))
+        if self.preset.get_selected() != index:
+            self.preset.set_selected(index)
+
+    def _preview(self, *_):
+        try:
+            dates = calendar(self.schedule.get_text())
+            self.preview_label.set_text('\n'.join(dates) or 'No upcoming run found.')
+        except CronError as exc:
+            self.preview_label.set_text(str(exc))
+
+    def save(self, *_):
+        try:
+            if self.existing:
+                spec = {'kind': 'existing', 'command': self.command.get_text(), 'cwd': '', 'venv': ''}
+            else:
+                shell = self.shell_command.get_text().strip()
+                executable = self.executable.get_text().strip()
+                if shell and (executable or self.arguments.get_text().strip()):
+                    raise CronError('Use either the shell command or executable and arguments, not both.')
+                spec = ({'kind': 'shell', 'command': shell, 'cwd': self.cwd.get_text().strip(),
+                         'venv': self.venv.get_text().strip()} if shell else
+                        {'kind': 'new', 'executable': executable,
+                         'arguments': self.arguments.get_text(), 'cwd': self.cwd.get_text().strip(),
+                         'venv': self.venv.get_text().strip()})
+            runner._command(spec)
+            self.owner.save_timer(self.job, self.schedule.get_text().strip(),
+                                  self.persistent.get_active(), self.enabled.get_active(),
+                                  spec, self.name.get_text())
+            self.dialog.close()
+        except (CronError, OSError, ValueError) as exc:
+            self.owner.error(str(exc))
+
+
+class MoveDialog:
+    def __init__(self, owner: 'CronWindow', job: Job | TimerJob):
+        self.owner, self.job = owner, job
+        to_timer = isinstance(job, Job)
+        suggested = (migration.cron_to_calendar(job.schedule) if to_timer else
+                     migration.calendar_to_cron(job.schedule))
+        cron_zone = (job_zone(owner.source, job.line) if to_timer else
+                     job_zone(owner.source, len(owner.source.splitlines())))
+        if cron_zone is None or cron_zone != local_zone():
+            suggested = None
+        self.dialog = Adw.Dialog.new()
+        self.dialog.set_title('Review scheduler move')
+        self.dialog.set_content_width(560)
+        toolbar = Adw.ToolbarView.new()
+        head = Adw.HeaderBar.new()
+        move = Gtk.Button.new_with_label('Move job')
+        move.add_css_class('suggested-action')
+        move.connect('clicked', self._move)
+        head.pack_end(move)
+        toolbar.add_top_bar(head)
+        body = Gtk.Box.new(Gtk.Orientation.VERTICAL, 16)
+        for margin in ('top', 'bottom', 'start', 'end'):
+            getattr(body, f'set_margin_{margin}')(18)
+        group = Adw.PreferencesGroup.new()
+        group.set_title('Review the schedule')
+        group.set_description('Confirm the destination schedule before moving this job.')
+        body.append(group)
+        group.add(action_row('Current scheduler', 'Cron' if to_timer else 'Systemd user timer'))
+        group.add(action_row('Current schedule', job.schedule))
+        group.add(action_row('Destination', 'Systemd user timer' if to_timer else 'Cron'))
+        group.add(action_row('Cron time zone', str(cron_zone) if cron_zone else 'Unknown'))
+        self.schedule = entry('Destination OnCalendar' if to_timer else 'Destination cron expression',
+                              suggested or '')
+        group.add(self.schedule)
+        if not suggested:
+            notice = Gtk.Label.new('This schedule or time zone has no verified automatic conversion. Enter and review the destination schedule.')
+            notice.set_wrap(True)
+            notice.set_xalign(0)
+            body.append(notice)
+        group.add(action_row('Enabled state', 'Enabled' if job.enabled else 'Disabled'))
+        if to_timer:
+            self.persistent = Adw.SwitchRow.new()
+            self.persistent.set_title('Run once after missed schedules')
+            self.persistent.set_subtitle('Runs after sign-in; does not resume an interrupted run.')
+            self.persistent.set_active(True)
+            group.add(self.persistent)
+        else:
+            warning = Gtk.Label.new('Cron skips runs missed while the computer was off. Moving this job removes systemd catch-up behavior.')
+            warning.set_wrap(True)
+            warning.set_xalign(0)
+            body.append(warning)
+        toolbar.set_content(body)
+        self.dialog.set_child(toolbar)
+        self.dialog.present(owner)
+
+    def _move(self, *_):
+        try:
+            schedule = self.schedule.get_text().strip()
+            if isinstance(self.job, Job):
+                migration.move_cron_to_timer(self.owner.store, self.owner.timer_store,
+                                             self.owner.source, self.job, schedule,
+                                             self.persistent.get_active(), RUNNER)
+            else:
+                migration.move_timer_to_cron(self.owner.store, self.owner.timer_store,
+                                             self.owner.source, self.job, schedule, RUNNER)
+            self.dialog.close()
+            self.owner.reload(self.job.identity)
+            self.owner.toast('Job moved')
+        except (CronError, OSError, ValueError) as exc:
+            self.owner.reload(self.job.identity)
+            self.owner.error(str(exc))
+
+
 class CronWindow(Adw.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app)
         self.set_title('Cron jobs')
         self.set_default_size(980, 690)
         self.store = CrontabStore()
+        self.timer_store = UserTimerStore()
         self.source = ''
-        self.jobs: list[Job] = []
-        self.selected: Job | None = None
+        self.jobs: list[Job | TimerJob] = []
+        self.selected: Job | TimerJob | None = None
+        self.cron_available = False
+        self.timer_available = False
         self.next_run_row = None
         self.following_run_row = None
         self.running_jobs: set[str] = set()
@@ -461,8 +703,8 @@ class CronWindow(Adw.ApplicationWindow):
         sidebar = Adw.ToolbarView.new()
         sidebar_head = Adw.HeaderBar.new()
         sidebar_head.set_title_widget(Gtk.Label.new('Cron jobs'))
-        sidebar_head.pack_start(button('view-refresh-symbolic', 'Reload crontab', lambda *_: self.reload()))
-        sidebar_head.pack_end(button('list-add-symbolic', 'New job', lambda *_: JobDialog(self, None)))
+        sidebar_head.pack_start(button('view-refresh-symbolic', 'Reload jobs', lambda *_: self.reload()))
+        sidebar_head.pack_end(button('list-add-symbolic', 'New job', lambda *_: NewJobDialog(self)))
         sidebar.add_top_bar(sidebar_head)
         self.listbox = Gtk.ListBox.new()
         self.listbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
@@ -531,8 +773,17 @@ class CronWindow(Adw.ApplicationWindow):
         else:
             self.toast('Access checks passed')
 
-    def _update_access(self, crontab_error: str | None = None):
-        self.access_issues = access.inspect(RUNNER, crontab_error)
+    def _update_access(self, crontab_error: str | None = None, timer_errors: list[str] | None = None):
+        self.cron_issues = access.inspect(RUNNER, crontab_error)
+        self.timer_issues = access.inspect_user_systemd(RUNNER)
+        self.cron_available = not self.cron_issues
+        self.timer_available = not self.timer_issues
+        self.access_issues = ([access.AccessIssue('Cron: ' + issue.title, issue.guidance)
+                               for issue in self.cron_issues] +
+                              [access.AccessIssue('Systemd user timers: ' + issue.title, issue.guidance)
+                               for issue in self.timer_issues] +
+                              [access.AccessIssue('Systemd user timer file', error)
+                               for error in (timer_errors or [])])
         if self.access_issues:
             self.access_banner.set_title(self.access_issues[0].title)
         self.access_banner.set_revealed(bool(self.access_issues))
@@ -553,9 +804,19 @@ class CronWindow(Adw.ApplicationWindow):
             self.listbox.append(row)
         self.listbox.connect('row-selected', self._selected)
 
-    def _next_run_text(self, job: Job, now: datetime | None = None) -> str:
+    def _next_run_text(self, job: Job | TimerJob, now: datetime | None = None) -> str:
+        if isinstance(job, TimerJob) and job.state_error:
+            return 'Timer state unavailable'
+        if isinstance(job, TimerJob) and job.enabled and not job.active:
+            return 'Timer is stopped'
         if not job.enabled:
             return 'Disabled'
+        if isinstance(job, TimerJob):
+            try:
+                dates = calendar(job.schedule)
+                return dates[0] if dates else 'Unavailable for this schedule'
+            except CronError:
+                return 'Unavailable for this schedule'
         if job.schedule.lower() == '@reboot':
             return 'At next system start'
         zone = job_zone(self.source, job.line)
@@ -567,9 +828,19 @@ class CronWindow(Adw.ApplicationWindow):
             next_date = None
         return next_date.strftime('%b %-d, %Y, %-I:%M %p %Z') if next_date else 'Unavailable for this schedule'
 
-    def _following_run_text(self, job: Job, now: datetime | None = None) -> str:
+    def _following_run_text(self, job: Job | TimerJob, now: datetime | None = None) -> str:
+        if isinstance(job, TimerJob) and job.state_error:
+            return 'Timer state unavailable'
+        if isinstance(job, TimerJob) and job.enabled and not job.active:
+            return 'Timer is stopped'
         if not job.enabled:
             return 'Disabled'
+        if isinstance(job, TimerJob):
+            try:
+                dates = calendar(job.schedule)
+                return dates[1] if len(dates) > 1 else 'Unavailable for this schedule'
+            except CronError:
+                return 'Unavailable for this schedule'
         if job.schedule.lower() == '@reboot':
             return 'At a later system start'
         zone = job_zone(self.source, job.line)
@@ -581,8 +852,12 @@ class CronWindow(Adw.ApplicationWindow):
             following = None
         return following.strftime('%b %-d, %Y, %-I:%M %p %Z') if following else 'Unavailable for this schedule'
 
-    def _list_subtitle(self, job: Job, now: datetime | None = None) -> str:
-        return f'{job.schedule}  ·  {"Enabled" if job.enabled else "Disabled"}  ·  Next: {self._next_run_text(job, now)}'
+    def _list_subtitle(self, job: Job | TimerJob, now: datetime | None = None) -> str:
+        kind = 'Systemd user timer' if isinstance(job, TimerJob) else 'Cron'
+        state = ('Unknown' if isinstance(job, TimerJob) and job.state_error else
+                 'Enabled but stopped' if isinstance(job, TimerJob) and job.enabled and not job.active else
+                 'Enabled' if job.enabled else 'Disabled')
+        return f'{kind}  ·  {job.schedule}  ·  {state}  ·  Next: {self._next_run_text(job, now)}'
 
     def _refresh_next_runs(self) -> bool:
         now = datetime.now(timezone.utc)
@@ -595,40 +870,43 @@ class CronWindow(Adw.ApplicationWindow):
             self.following_run_row.set_subtitle(self._following_run_text(self.selected, now))
         return True
 
-    def _name(self, job: Job) -> str:
+    def _name(self, job: Job | TimerJob) -> str:
         try:
             name = names.get_name(job.identity)
             if name:
                 return name
         except CronError:
             pass
-        if not job.managed_id:
+        if isinstance(job, Job) and not job.managed_id:
             return job.command
         try:
             spec = runner.load_spec(job.managed_id, job.revision)
-            return spec.get('command') or (spec.get('executable', '') + ' ' + spec.get('arguments', '')).strip() or job.command
+            return spec.get('command') or (spec.get('executable', '') + ' ' + spec.get('arguments', '')).strip() or job.identity
         except CronError:
-            return job.command
+            return job.identity
 
-    def reload(self, preferred: int | None = None):
+    def reload(self, preferred: int | str | None = None):
+        cron_error = None
         try:
             self.source = self.store.read()
-            self._update_access()
-            self.jobs = parse(self.source)
-            self._load_list()
-            if self.jobs:
-                target = next((i for i, j in enumerate(self.jobs) if j.line == preferred), 0)
-                self.listbox.select_row(self.listbox.get_row_at_index(target))
-            else:
-                self.selected = None
-                self._show_detail()
         except CronError as exc:
-            self._update_access(str(exc))
+            cron_error = str(exc)
             self.source = ''
-            self.jobs = []
-            self._load_list()
+        try:
+            timers, timer_errors = self.timer_store.read()
+        except (CronError, OSError) as exc:
+            timers, timer_errors = [], [str(exc)]
+        self._update_access(cron_error, timer_errors)
+        self.jobs = parse(self.source) + timers
+        self._load_list()
+        if self.jobs:
+            target = next((i for i, j in enumerate(self.jobs)
+                           if (j.identity == preferred if isinstance(preferred, str) else
+                               isinstance(j, Job) and j.line == preferred)), 0)
+            self.listbox.select_row(self.listbox.get_row_at_index(target))
+        else:
             self.selected = None
-            self._show_detail(str(exc))
+            self._show_detail(cron_error)
 
     def _selected(self, _list, row):
         self.selected = getattr(row, 'job', None) if row else None
@@ -639,13 +917,14 @@ class CronWindow(Adw.ApplicationWindow):
         self.next_run_row = None
         self.following_run_row = None
         for control in (self.edit_button, self.delete_button):
-            control.set_sensitive(bool(self.selected))
+            control.set_sensitive(bool(self.selected and not
+                                       (isinstance(self.selected, TimerJob) and self.selected.state_error)))
         self.run_button.set_sensitive(bool(self.selected and self.selected.identity not in self.running_jobs))
         if not self.selected:
             status = Adw.StatusPage.new()
             status.set_icon_name('appointment-soon-symbolic')
-            status.set_title('No cron jobs' if not error else 'Crontab unavailable')
-            status.set_description(error or 'Create a job or reload to see existing jobs.')
+            status.set_title('No jobs' if not error else 'Crontab unavailable')
+            status.set_description(error or 'Create a cron job or systemd user timer.')
             self.detail_box.append(status)
             return
         job = self.selected
@@ -656,12 +935,17 @@ class CronWindow(Adw.ApplicationWindow):
         self.detail_box.append(title)
         group = Adw.PreferencesGroup.new()
         group.set_title('Job')
+        group.add(action_row('Scheduler', 'Systemd user timer' if isinstance(job, TimerJob) else 'Cron'))
         group.add(action_row('Schedule', job.schedule))
         self.next_run_row = action_row('Next run', self._next_run_text(job))
         group.add(self.next_run_row)
         self.following_run_row = action_row('Following run', self._following_run_text(job))
         group.add(self.following_run_row)
-        group.add(action_row('State', 'Enabled' if job.enabled else 'Disabled'))
+        group.add(action_row('State', 'Unknown' if isinstance(job, TimerJob) and job.state_error else
+                             'Enabled but stopped' if isinstance(job, TimerJob) and job.enabled and not job.active else
+                             ('Enabled' if job.enabled else 'Disabled')))
+        if isinstance(job, TimerJob):
+            group.add(action_row('Missed schedules', 'Run once after sign-in' if job.persistent else 'Skip'))
         if job.managed_id:
             try:
                 spec = runner.load_spec(job.managed_id, job.revision)
@@ -673,10 +957,10 @@ class CronWindow(Adw.ApplicationWindow):
                     group.add(action_row('Virtual environment', spec['venv']))
             except CronError as exc:
                 group.add(action_row('Configuration error', str(exc)))
-        else:
+        elif isinstance(job, Job):
             group.add(action_row('Shell command', job.command))
         self.detail_box.append(group)
-        if not job.managed_id:
+        if isinstance(job, Job) and not job.managed_id:
             adoption = Adw.PreferencesGroup.new()
             adoption.set_title('Scheduled logging')
             adoption.set_description('Run now records output. Adopt this existing job to record future scheduled runs too.')
@@ -687,6 +971,22 @@ class CronWindow(Adw.ApplicationWindow):
             row.add_suffix(adopt_button)
             adoption.add(row)
             self.detail_box.append(adoption)
+        elif job.managed_id:
+            destination = 'Cron' if isinstance(job, TimerJob) else 'Systemd user timer'
+            available = ((self.cron_available and not job.state_error) if isinstance(job, TimerJob)
+                         else self.timer_available)
+            migration_group = Adw.PreferencesGroup.new()
+            migration_group.set_title('Move job')
+            row = action_row('Move to ' + destination,
+                             'Review the new schedule and missed-run behavior' if available else
+                             destination + ' is unavailable. Open How to fix for details.')
+            move = Gtk.Button.new_with_label('Review move')
+            move.set_valign(Gtk.Align.CENTER)
+            move.set_sensitive(available)
+            move.connect('clicked', self.move)
+            row.add_suffix(move)
+            migration_group.add(row)
+            self.detail_box.append(migration_group)
         self._show_runs(job.identity)
 
     def _show_runs(self, job_id: str):
@@ -694,7 +994,7 @@ class CronWindow(Adw.ApplicationWindow):
         group.set_title('Run history')
         runs = runner.list_runs(job_id)
         if not runs:
-            group.set_description('No runs recorded yet. Earlier cron runs cannot be recovered.')
+            group.set_description('No runs recorded yet.')
         for meta in runs[:20]:
             code = meta.get('exit_code')
             summary = 'Running' if code is None else ('Succeeded' if code == 0 else f'Failed (exit {code})')
@@ -734,18 +1034,53 @@ class CronWindow(Adw.ApplicationWindow):
         self.reload(job.line if job else len(updated.splitlines()) - 1)
         self.toast('Job saved')
 
+    def save_timer(self, job: TimerJob | None, schedule: str, persistent: bool,
+                   enabled: bool, spec: dict, name: str = ''):
+        job_id = job.managed_id if job else str(uuid.uuid4())
+        revision = str(uuid.uuid4())
+        previous_names = None
+        runner.save_spec(job_id, spec, revision)
+        try:
+            previous_names = names.set_name(job_id if job else None, job_id, name)
+            self.timer_store.save(job_id, revision, schedule, persistent, enabled, RUNNER, job)
+        except Exception:
+            names.restore(previous_names)
+            try:
+                timer_text, service_text = self.timer_store._snapshot(job_id)
+            except (CronError, OSError):
+                timer_text = service_text = None
+            marker = f'# Managed by Cron Jobs: {job_id} {revision}'
+            if not any(text and text.startswith(marker) for text in (timer_text, service_text)):
+                runner.delete_spec(job_id, revision)
+            raise
+        self.reload(job_id)
+        self.toast('Systemd user timer saved')
+
     def edit(self, *_):
         if self.selected:
             try:
-                JobDialog(self, self.selected)
+                if isinstance(self.selected, TimerJob):
+                    TimerDialog(self, self.selected)
+                else:
+                    JobDialog(self, self.selected)
             except CronError as exc:
+                self.error(str(exc))
+
+    def move(self, *_):
+        job = self.selected
+        if job and job.managed_id:
+            try:
+                MoveDialog(self, job)
+            except (CronError, OSError) as exc:
                 self.error(str(exc))
 
     def delete(self, *_):
         job = self.selected
         if not job:
             return
-        dialog = Adw.AlertDialog.new('Delete this job?', 'This removes the cron entry. Existing run logs remain available on disk.')
+        detail = ('This removes the app-created systemd user timer.' if isinstance(job, TimerJob)
+                  else 'This removes the cron entry.')
+        dialog = Adw.AlertDialog.new('Delete this job?', detail + ' Existing run logs remain on disk.')
         dialog.add_response('cancel', 'Cancel')
         dialog.add_response('delete', 'Delete')
         dialog.set_response_appearance('delete', Adw.ResponseAppearance.DESTRUCTIVE)
@@ -753,9 +1088,19 @@ class CronWindow(Adw.ApplicationWindow):
         dialog.connect('response', lambda _d, response: self._delete_confirmed(job) if response == 'delete' else None)
         dialog.present(self)
 
-    def _delete_confirmed(self, job: Job):
+    def _delete_confirmed(self, job: Job | TimerJob):
         previous_names = None
         try:
+            if isinstance(job, TimerJob):
+                self.timer_store.delete(job)
+                try:
+                    names.set_name(job.identity, None, '')
+                except (CronError, OSError):
+                    pass
+                runner.delete_spec(job.managed_id, job.revision)
+                self.reload()
+                self.toast('Systemd user timer deleted')
+                return
             updated = replace_line(self.source, job.line, None)
             previous_names = names.set_name(job.identity, None, '')
             self.store.save(self.source, updated, runner.state_dir())
@@ -763,7 +1108,7 @@ class CronWindow(Adw.ApplicationWindow):
                 runner.delete_spec(job.managed_id, job.revision)
             self.reload()
             self.toast('Job deleted')
-        except CronError as exc:
+        except (CronError, OSError) as exc:
             names.restore(previous_names)
             self.error(str(exc))
 
@@ -810,7 +1155,7 @@ class CronWindow(Adw.ApplicationWindow):
         try:
             if job.managed_id:
                 spec = runner.load_spec(job.managed_id, job.revision)
-            else:
+            elif isinstance(job, Job):
                 spec = {'kind': 'existing', 'command': job.command, 'cwd': '', 'venv': ''}
             runner._command(spec)
             meta, process = runner.request_run(job.identity, spec)

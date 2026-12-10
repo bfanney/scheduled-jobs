@@ -7,6 +7,8 @@ from pathlib import Path
 import shutil
 import subprocess
 
+from .systemd_user import user_unit_dir
+
 
 @dataclass(frozen=True)
 class AccessIssue:
@@ -116,3 +118,37 @@ def inspect_crond(sandboxed: bool = False) -> AccessIssue | None:
             '`systemctl status crond.service` on the host.',
         )
     return None
+
+
+def inspect_user_systemd(runner_path: str) -> list[AccessIssue]:
+    """Check only the current user's service manager, independently of cron."""
+    issues = []
+    if os.path.exists('/.flatpak-info'):
+        return [AccessIssue('Systemd user timers unavailable',
+                            'Install the native Cron Jobs RPM or use the source installer. '
+                            'This Flatpak cannot install host user units.')]
+    if not Path(runner_path).is_file() or not os.access(runner_path, os.X_OK):
+        issues.append(AccessIssue('Scheduled logging runner is missing',
+                                  f'Reinstall Cron Jobs so {runner_path} is executable.'))
+    if shutil.which('systemctl') is None or shutil.which('systemd-analyze') is None:
+        issues.append(AccessIssue('Systemd user timers unavailable',
+                                  'Install systemd and reopen Cron Jobs.'))
+        return issues
+    unit_dir = user_unit_dir()
+    writable = unit_dir
+    while not writable.exists() and writable != writable.parent:
+        writable = writable.parent
+    if not os.access(writable, os.W_OK | os.X_OK):
+        issues.append(AccessIssue('Cannot write systemd user timers',
+                                  f'Your account needs write access to {unit_dir}.'))
+    try:
+        result = subprocess.run(['systemctl', '--user', 'show-environment'],
+                                capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        issues.append(AccessIssue('Cannot access your systemd user manager', str(exc)))
+        return issues
+    if result.returncode:
+        issues.append(AccessIssue('Cannot access your systemd user manager',
+                                  (result.stderr.strip() or 'systemctl --user failed.') +
+                                  '\n\nSign in to a normal desktop session and try again.'))
+    return issues

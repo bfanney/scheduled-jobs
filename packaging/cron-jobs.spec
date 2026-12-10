@@ -1,7 +1,7 @@
 Name:           cron-jobs
 Version:        0.1.0
-Release:        5%{?dist}
-Summary:        GNOME application for managing the current user's cron jobs
+Release:        6%{?dist}
+Summary:        GNOME application for cron jobs and systemd user timers
 License:        MIT
 Source0:        %{name}-%{version}.tar.gz
 BuildArch:      noarch
@@ -13,11 +13,12 @@ Requires:       python3
 Requires:       python3-gobject
 Requires:       gtk4
 Requires:       libadwaita
-Requires:       cronie
+Recommends:     cronie
 
 %description
-Cron jobs is a GTK 4 and libadwaita interface for the current user's crontab.
-It can edit schedules, run jobs immediately, and retain private run history.
+Cron jobs is a GTK 4 and libadwaita interface for the current user's crontab
+and app-created systemd user timers. It can edit schedules, move managed jobs
+between schedulers, run jobs immediately, and retain private run history.
 
 %prep
 %autosetup
@@ -54,6 +55,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.bfanney.Cro
 %{_datadir}/icons/hicolor/symbolic/apps/io.github.bfanney.CronJobs-symbolic.svg
 
 %changelog
+* Thu Dec 10 2026 bfanney <4070712+bfanney@users.noreply.github.com> - 0.1.0-6
+- Add app-managed systemd user timers and two-way migration
+
 * Thu Dec 10 2026 bfanney <4070712+bfanney@users.noreply.github.com> - 0.1.0-5
 - Add Try Again action for access checks and updated guidance
 

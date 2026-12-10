@@ -82,6 +82,35 @@ class AccessTests(unittest.TestCase):
             with self.assertRaisesRegex(CronError, 'Could not run crontab'):
                 CrontabStore().read()
 
+    def test_user_manager_check_is_independent_of_crond(self):
+        result = subprocess.CompletedProcess([], 0, 'PATH=/usr/bin\n', '')
+        with tempfile.TemporaryDirectory() as folder, \
+                patch.object(access.os.path, 'exists', return_value=False), \
+                patch.object(access.os, 'access', return_value=True), \
+                patch.object(access, 'user_unit_dir', return_value=Path(folder)), \
+                patch.object(access.shutil, 'which', return_value='/usr/bin/tool'), \
+                patch.object(access.subprocess, 'run', return_value=result) as run:
+            runner = Path(folder) / 'runner'
+            runner.write_text('#!/bin/sh\n')
+            runner.chmod(0o700)
+            self.assertEqual(access.inspect_user_systemd(str(runner)), [])
+        self.assertEqual(run.call_args.args[0], ['systemctl', '--user', 'show-environment'])
+
+    def test_user_manager_failure_does_not_require_cron(self):
+        result = subprocess.CompletedProcess([], 1, '', 'Failed to connect to bus')
+        with tempfile.TemporaryDirectory() as folder, \
+                patch.object(access.os.path, 'exists', return_value=False), \
+                patch.object(access.os, 'access', return_value=True), \
+                patch.object(access, 'user_unit_dir', return_value=Path(folder)), \
+                patch.object(access.shutil, 'which', return_value='/usr/bin/tool'), \
+                patch.object(access.subprocess, 'run', return_value=result):
+            runner = Path(folder) / 'runner'
+            runner.write_text('#!/bin/sh\n')
+            runner.chmod(0o700)
+            issues = access.inspect_user_systemd(str(runner))
+        self.assertEqual(len(issues), 1)
+        self.assertIn('user manager', issues[0].title)
+
 
 if __name__ == '__main__':
     unittest.main()

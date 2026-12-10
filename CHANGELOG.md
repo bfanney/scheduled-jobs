@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Create and manage app-owned systemd user timers alongside cron jobs.
+- Move app-managed jobs between schedulers after reviewing the destination schedule.
+- Check cron and the systemd user manager independently so either can remain usable.
+
 ## 0.1.0 — initial public source
 
 - Manage the current user's existing crontab and preserve unrelated lines.

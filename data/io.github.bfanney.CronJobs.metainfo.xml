@@ -8,10 +8,10 @@
     <name>Cron jobs contributors</name>
   </developer>
   <name>Cron jobs</name>
-  <summary>Manage your cron jobs and follow their output</summary>
+  <summary>Manage cron jobs and systemd user timers</summary>
   <description>
-    <p>Cron jobs is a GNOME application for managing the current user's crontab. Create and edit schedules, run jobs immediately, and follow their output while they run.</p>
-    <p>Existing cron entries remain unchanged until you edit or adopt them. Scheduled logging is available for jobs managed by Cron jobs.</p>
+    <p>Cron jobs is a GNOME application for managing the current user's crontab and systemd user timers created by the app. Create and edit schedules, run jobs immediately, and follow their output while they run.</p>
+    <p>Choose either scheduler or use both. Move app-managed jobs between them after reviewing the schedule. Existing cron entries remain unchanged until you edit or adopt them.</p>
   </description>
   <launchable type="desktop-id">io.github.bfanney.CronJobs.desktop</launchable>
   <categories>
