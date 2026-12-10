@@ -242,7 +242,10 @@ def request_run(job_id: str, spec: dict) -> tuple[dict, subprocess.Popen]:
     request = folder / f'{run_id}.json'
     _atomic_write(request, json.dumps({'job_id': job_id, 'spec': spec}) + '\n')
     try:
-        child = subprocess.Popen([sys.executable, '-m', 'scheduled_jobs.runner', '--request', run_id],
+        appimage = os.environ.get('APPIMAGE')
+        child_command = ([appimage, '--runner', '--request', run_id] if appimage else
+                         [sys.executable, '-m', 'scheduled_jobs.runner', '--request', run_id])
+        child = subprocess.Popen(child_command,
                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                  stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
     except OSError:

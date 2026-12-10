@@ -1,0 +1,51 @@
+version: 1
+script:
+  - install -d "$TARGET_APPDIR/usr/lib/scheduled-jobs/scheduled_jobs"
+  - install -m0644 scheduled_jobs/*.py "$TARGET_APPDIR/usr/lib/scheduled-jobs/scheduled_jobs/"
+  - install -Dm0644 data/io.github.bfanney.ScheduledJobs.desktop "$TARGET_APPDIR/usr/share/applications/io.github.bfanney.ScheduledJobs.desktop"
+  - sed -i 's|@EXEC@|AppRun|' "$TARGET_APPDIR/usr/share/applications/io.github.bfanney.ScheduledJobs.desktop"
+  - install -Dm0644 data/io.github.bfanney.ScheduledJobs.metainfo.xml "$TARGET_APPDIR/usr/share/metainfo/io.github.bfanney.ScheduledJobs.metainfo.xml"
+  - install -Dm0644 data/icons/hicolor/scalable/apps/io.github.bfanney.ScheduledJobs.svg "$TARGET_APPDIR/usr/share/icons/hicolor/scalable/apps/io.github.bfanney.ScheduledJobs.svg"
+AppDir:
+  path: ./dist/AppDir
+  app_info:
+    id: io.github.bfanney.ScheduledJobs
+    name: Scheduled Jobs
+    icon: io.github.bfanney.ScheduledJobs
+    version: '{{APP_VERSION}}'
+    exec: usr/bin/python3
+    exec_args: -m scheduled_jobs.appimage_entry $@
+  apt:
+    arch: amd64
+    sources:
+      - sourceline: deb [arch=amd64] http://archive.ubuntu.com/ubuntu/ noble main universe
+        key_url: 'https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x871920D1991BC93C'
+      - sourceline: deb [arch=amd64] http://archive.ubuntu.com/ubuntu/ noble-updates main universe
+        key_url: 'https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x871920D1991BC93C'
+      - sourceline: deb [arch=amd64] http://security.ubuntu.com/ubuntu/ noble-security main universe
+        key_url: 'https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x871920D1991BC93C'
+    include:
+      - python3
+      - python3-gi
+      - python3-gi-cairo
+      - gir1.2-gtk-4.0
+      - gir1.2-adw-1
+      - libgtk-4-1
+      - libadwaita-1-0
+      - libgdk-pixbuf-2.0-0
+      - librsvg2-2
+      - shared-mime-info
+  files:
+    exclude:
+      - usr/share/doc
+      - usr/share/man
+  runtime:
+    env:
+      PYTHONHOME: '${APPDIR}/usr'
+      PYTHONPATH: '${APPDIR}/usr/lib/scheduled-jobs'
+      GI_TYPELIB_PATH: '${APPDIR}/usr/lib/x86_64-linux-gnu/girepository-1.0'
+      GSETTINGS_SCHEMA_DIR: '${APPDIR}/usr/share/glib-2.0/schemas'
+      XDG_DATA_DIRS: '${APPDIR}/usr/share:/usr/local/share:/usr/share'
+AppImage:
+  arch: x86_64
+  file_name: 'ScheduledJobs-{{APP_VERSION}}-x86_64.AppImage'

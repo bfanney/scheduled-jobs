@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-version=0.3.0
+version=$(sed -n 's/^Version:[[:space:]]*//p' "$root/packaging/scheduled-jobs.spec")
 topdir=${RPM_TOPDIR:-"$root/dist/rpmbuild"}
 mkdir -p "$topdir/SOURCES" "$topdir/SPECS" "$topdir/BUILD" "$topdir/RPMS" "$topdir/SRPMS" "$topdir/TMP"
 (

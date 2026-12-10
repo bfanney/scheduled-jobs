@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 
@@ -40,12 +41,17 @@ def inspect(runner_path: str, crontab_error: str | None = None) -> list[AccessIs
         issues.append(AccessIssue('crontab is missing', 'Install cronie, then reopen Scheduled Jobs.'))
 
     if not sandboxed and (not Path(runner_path).is_file() or not os.access(runner_path, os.X_OK)):
+        appimage = os.environ.get('APPIMAGE')
+        guidance = (f'Run `{shlex.quote(appimage)} --install`, then click Try again. '
+                    'Keep the installed AppImage at its fixed path so scheduled jobs can run.'
+                    if appimage else
+                    f'Scheduled Jobs cannot run newly created or adopted jobs on a schedule because '
+                    f'{runner_path} is missing or not executable. Reinstall Scheduled Jobs with the '
+                    'RPM or run ./install.sh from its source directory. Existing unmodified cron '
+                    'entries are unaffected.')
         issues.append(AccessIssue(
             'Scheduled logging runner is missing',
-            f'Scheduled Jobs cannot run newly created or adopted jobs on a schedule because '
-            f'{runner_path} is missing or not executable. Reinstall Scheduled Jobs with the '
-            'RPM or run ./install.sh from its source directory. Existing unmodified cron '
-            'entries are unaffected.',
+            guidance,
         ))
     service_issue = inspect_crond(sandboxed)
     if service_issue:
@@ -128,8 +134,11 @@ def inspect_user_systemd(runner_path: str) -> list[AccessIssue]:
                             'Install the native Scheduled Jobs RPM or use the source installer. '
                             'This Flatpak cannot install host user units.')]
     if not Path(runner_path).is_file() or not os.access(runner_path, os.X_OK):
+        appimage = os.environ.get('APPIMAGE')
         issues.append(AccessIssue('Scheduled logging runner is missing',
-                                  f'Reinstall Scheduled Jobs so {runner_path} is executable.'))
+                                  (f'Run `{shlex.quote(appimage)} --install`, then click Try again.'
+                                   if appimage else
+                                   f'Reinstall Scheduled Jobs so {runner_path} is executable.')))
     if shutil.which('systemctl') is None or shutil.which('systemd-analyze') is None:
         issues.append(AccessIssue('Systemd user timers unavailable',
                                   'Install systemd and reopen Scheduled Jobs.'))

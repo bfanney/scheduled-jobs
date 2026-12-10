@@ -1,0 +1,28 @@
+#!/bin/sh
+set -eu
+# appimage-builder downloads an older runtime that cannot read zstd images.
+# Let current appimagetool choose its matching runtime instead.
+if [ "${1:-}" = --runtime-file ]; then
+    shift 2
+fi
+if [ "${1:-}" = --no-appstream ]; then
+    appdir=$2
+else
+    appdir=$1
+fi
+icon=io.github.bfanney.ScheduledJobs
+# appimage-builder writes a relative ELF interpreter, which fails on Ubuntu.
+patchelf --set-interpreter /lib64/ld-linux-x86-64.so.2 \
+    "$appdir/usr/bin/python3.12"
+# GTK loads these through optional backends; appimage-builder omits them even
+# though a desktop without the matching host libraries needs them.
+for library in libX11.so.6 libxcb.so.1 libxcb-render.so.0 libxcb-shm.so.0 \
+               libXau.so.6 libXdmcp.so.6 libbsd.so.0 libmd.so.0 liblzo2.so.2; do
+    cp -L "/usr/lib/x86_64-linux-gnu/$library" \
+        "$appdir/usr/lib/x86_64-linux-gnu/$library"
+done
+rsvg-convert -w 256 -h 256 \
+    "$appdir/usr/share/icons/hicolor/scalable/apps/$icon.svg" \
+    -o "$appdir/$icon.png"
+rm -f "$appdir/$icon.svg" "$appdir/.DirIcon"
+exec /tmp/appimagetool.AppImage --appimage-extract-and-run "$@"

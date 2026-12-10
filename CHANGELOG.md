@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 — 2026-12-10
+
+- Add an AppImage build and optional user-level install with a fixed runner path.
+- Show the AppImage install command when its runner is missing, then let users retry access checks.
+- Replace the old calendar icon with a clock and play arrow.
+
 ## 0.3.0 — 2026-12-10
 
 - Rename the app to Scheduled Jobs, including its executable, package, application ID, and repository.

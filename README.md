@@ -2,7 +2,7 @@
 
 Scheduled Jobs is a GNOME app for the current user's cron jobs and systemd user timers. It uses Python, GTK 4, and libadwaita. It reads the existing crontab, lets you edit schedules, and shows live output when you run a job. Jobs managed by Scheduled Jobs can also keep logs from scheduled runs.
 
-Download the Fedora 45 RPM from the [latest release](https://github.com/bfanney/scheduled-jobs/releases/latest) or install from source. **There is no working Flatpak package yet.**
+Download the Fedora 45 RPM or the x86_64 AppImage from the [latest release](https://github.com/bfanney/scheduled-jobs/releases/latest), or install from source. **There is no working Flatpak package yet.**
 
 ## What it does
 
@@ -19,15 +19,29 @@ The GUI manages only the current user's crontab and systemd user timers created 
 
 ## Install the Fedora 45 RPM
 
-Download [scheduled-jobs-0.3.0-1.fc45.noarch.rpm](https://github.com/bfanney/scheduled-jobs/releases/download/v0.3.0/scheduled-jobs-0.3.0-1.fc45.noarch.rpm) from the [v0.3.0 release](https://github.com/bfanney/scheduled-jobs/releases/tag/v0.3.0), then install it from the download directory:
+Download [scheduled-jobs-0.4.0-1.fc45.noarch.rpm](https://github.com/bfanney/scheduled-jobs/releases/download/v0.4.0/scheduled-jobs-0.4.0-1.fc45.noarch.rpm) from the [v0.4.0 release](https://github.com/bfanney/scheduled-jobs/releases/tag/v0.4.0), then install it from the download directory:
 
 ```sh
-sudo dnf install ./scheduled-jobs-0.3.0-1.fc45.noarch.rpm
+sudo dnf install ./scheduled-jobs-0.4.0-1.fc45.noarch.rpm
 ```
 
-Installing with `dnf` pulls in the required dependencies and replaces the old `cron-jobs` RPM. The RPM provides `/usr/bin/scheduled-jobs` and `/usr/libexec/scheduled-jobs-runner`. It keeps `/usr/libexec/cron-jobs-runner` for existing schedules. It does not edit your crontab. This release RPM is unsigned. The [source RPM](https://github.com/bfanney/scheduled-jobs/releases/download/v0.3.0/scheduled-jobs-0.3.0-1.fc45.src.rpm) is available on the same release page.
+Installing with `dnf` pulls in the required dependencies and replaces the old `cron-jobs` RPM. The RPM provides `/usr/bin/scheduled-jobs` and `/usr/libexec/scheduled-jobs-runner`. It keeps `/usr/libexec/cron-jobs-runner` for existing schedules. It does not edit your crontab. This release RPM is unsigned. The [source RPM](https://github.com/bfanney/scheduled-jobs/releases/download/v0.4.0/scheduled-jobs-0.4.0-1.fc45.src.rpm) is available on the same release page.
 
 Open **Scheduled Jobs** from GNOME or run `scheduled-jobs`. If `crond` is installed but disabled, enable it separately with `sudo systemctl enable --now crond.service`. Scheduled Jobs reports when it cannot verify or access the service.
+
+## Install the AppImage
+
+Download `ScheduledJobs-0.4.0-x86_64.AppImage` from the [v0.4.0 release](https://github.com/bfanney/scheduled-jobs/releases/tag/v0.4.0). From the download directory, run:
+
+```sh
+chmod +x ScheduledJobs-0.4.0-x86_64.AppImage
+./ScheduledJobs-0.4.0-x86_64.AppImage --check
+./ScheduledJobs-0.4.0-x86_64.AppImage --install
+```
+
+The user-level installer copies the AppImage to `~/.local/opt/scheduled-jobs/ScheduledJobs.AppImage`, creates a GNOME launcher, and creates `~/.local/bin/scheduled-jobs-appimage-runner`. New cron jobs and user timers call this stable runner path, so an update can replace the AppImage without rewriting schedules. Run `--install` on each downloaded update. The app's **How to fix** message shows the install command if the runner is missing; **Try again** checks access again. The AppImage needs FUSE to start normally. If FUSE is unavailable, use the RPM or source install for dependable scheduled execution.
+
+The AppImage shares job settings and history with the RPM and source install under `~/.local/state/scheduled-jobs`. Existing schedules continue to call their original runner path; keep that runner installed until you resave those jobs with the AppImage. Cron jobs still need host `cronie`, and systemd user timers still need the current user's systemd manager. The AppImage does not install or change either service.
 
 ## Install from source
 
@@ -78,4 +92,4 @@ Run the tests without touching a real crontab:
 PYTHONPATH=. python3 -m unittest discover -s tests -v
 ```
 
-GitHub Actions runs the tests and builds an RPM. See [CONTRIBUTING.md](CONTRIBUTING.md) for development guidance, [SECURITY.md](SECURITY.md) for reporting security issues, and [docs/RELEASING.md](docs/RELEASING.md) for release checks. The source and included icons are distributed under the [MIT License](LICENSE).
+GitHub Actions runs the tests and builds the RPM and AppImage. To build the AppImage locally, install Podman or Docker and run `./packaging/build-appimage.sh`. See [CONTRIBUTING.md](CONTRIBUTING.md) for development guidance, [SECURITY.md](SECURITY.md) for reporting security issues, and [docs/RELEASING.md](docs/RELEASING.md) for release checks. The source and included icons are distributed under the [MIT License](LICENSE).
