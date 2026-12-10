@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.bfanney.CronJobs</id>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <url type="homepage">https://github.com/bfanney/cron_jobs</url>
+  <developer id="io.github.bfanney">
+    <name>Cron jobs contributors</name>
+  </developer>
+  <name>Cron jobs</name>
+  <summary>Manage your cron jobs and follow their output</summary>
+  <description>
+    <p>Cron jobs is a GNOME application for managing the current user's crontab. Create and edit schedules, run jobs immediately, and follow their output while they run.</p>
+    <p>Existing cron entries remain unchanged until you edit or adopt them. Scheduled logging is available for jobs managed by Cron jobs.</p>
+  </description>
+  <launchable type="desktop-id">io.github.bfanney.CronJobs.desktop</launchable>
+  <categories>
+    <category>Utility</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-10"/>
+  </releases>
+</component>

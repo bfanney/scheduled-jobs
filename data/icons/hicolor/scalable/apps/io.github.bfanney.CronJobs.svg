@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- A bound schedule card with a clock stamp. The lower edge is its front profile. -->
+  <rect x="20" y="20" width="88" height="94" rx="16" fill="#613583"/>
+  <rect x="20" y="16" width="88" height="94" rx="16" fill="#9141ac"/>
+  <path d="M36 16h56a16 16 0 0 1 16 16v14H20V32a16 16 0 0 1 16-16z" fill="#c061cb"/>
+  <path d="M28 46h72v54a8 8 0 0 1-8 8H36a8 8 0 0 1-8-8z" fill="#f6f5f4"/>
+  <path d="M42 12v24M86 12v24" fill="none" stroke="#613583" stroke-width="10" stroke-linecap="round"/>
+  <path d="M42 12v19M86 12v19" fill="none" stroke="#dc8add" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="64" cy="76" r="28" fill="#613583"/>
+  <circle cx="64" cy="74" r="24" fill="#ffffff"/>
+  <path d="M64 55v5M83 74h-5M64 93v-5M45 74h5" fill="none" stroke="#c0bfbc" stroke-width="3" stroke-linecap="round"/>
+  <path d="M64 60v15l12 7" fill="none" stroke="#613583" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="64" cy="75" r="4" fill="#ff7800"/>
+</svg>

@@ -1,0 +1,67 @@
+Name:           cron-jobs
+Version:        0.1.0
+Release:        5%{?dist}
+Summary:        GNOME application for managing the current user's cron jobs
+License:        MIT
+Source0:        %{name}-%{version}.tar.gz
+BuildArch:      noarch
+
+BuildRequires:  python3-rpm-macros
+BuildRequires:  desktop-file-utils
+BuildRequires:  appstream
+Requires:       python3
+Requires:       python3-gobject
+Requires:       gtk4
+Requires:       libadwaita
+Requires:       cronie
+
+%description
+Cron jobs is a GTK 4 and libadwaita interface for the current user's crontab.
+It can edit schedules, run jobs immediately, and retain private run history.
+
+%prep
+%autosetup
+
+%build
+
+%install
+install -d %{buildroot}%{python3_sitelib}/crond_gtk
+install -m 0644 crond_gtk/*.py %{buildroot}%{python3_sitelib}/crond_gtk/
+install -d %{buildroot}%{_bindir} %{buildroot}%{_libexecdir}
+install -m 0755 packaging/cron-jobs %{buildroot}%{_bindir}/cron-jobs
+install -m 0755 packaging/cron-jobs-runner %{buildroot}%{_libexecdir}/cron-jobs-runner
+install -d %{buildroot}%{_datadir}/applications
+sed 's|@EXEC@|%{_bindir}/cron-jobs|' data/io.github.bfanney.CronJobs.desktop > %{buildroot}%{_datadir}/applications/io.github.bfanney.CronJobs.desktop
+install -d %{buildroot}%{_datadir}/metainfo
+install -m 0644 data/io.github.bfanney.CronJobs.metainfo.xml %{buildroot}%{_datadir}/metainfo/
+install -d %{buildroot}%{_datadir}/icons/hicolor/scalable/apps %{buildroot}%{_datadir}/icons/hicolor/symbolic/apps
+install -m 0644 data/icons/hicolor/scalable/apps/io.github.bfanney.CronJobs.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/
+install -m 0644 data/icons/hicolor/symbolic/apps/io.github.bfanney.CronJobs-symbolic.svg %{buildroot}%{_datadir}/icons/hicolor/symbolic/apps/
+
+%check
+PYTHONPATH=%{buildroot}%{python3_sitelib} /usr/bin/python3 -m unittest discover -s tests -q
+desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.bfanney.CronJobs.desktop
+
+%files
+%license LICENSE
+%doc README.md CHANGELOG.md
+%{_bindir}/cron-jobs
+%{_libexecdir}/cron-jobs-runner
+%{python3_sitelib}/crond_gtk/
+%{_datadir}/applications/io.github.bfanney.CronJobs.desktop
+%{_datadir}/metainfo/io.github.bfanney.CronJobs.metainfo.xml
+%{_datadir}/icons/hicolor/scalable/apps/io.github.bfanney.CronJobs.svg
+%{_datadir}/icons/hicolor/symbolic/apps/io.github.bfanney.CronJobs-symbolic.svg
+
+%changelog
+* Thu Dec 10 2026 bfanney <4070712+bfanney@users.noreply.github.com> - 0.1.0-5
+- Add Try Again action for access checks and updated guidance
+
+* Thu Dec 10 2026 bfanney <4070712+bfanney@users.noreply.github.com> - 0.1.0-4
+- Check whether the host crond service exists and is enabled
+
+* Thu Dec 10 2026 bfanney <4070712+bfanney@users.noreply.github.com> - 0.1.0-3
+- Explain missing crontab and runner access in the application
+
+* Thu Dec 10 2026 bfanney <4070712+bfanney@users.noreply.github.com> - 0.1.0-2
+- Include MIT license and AppStream metadata

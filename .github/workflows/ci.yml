@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-package:
+    runs-on: ubuntu-latest
+    container: fedora:45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: dnf -y install rpm-build python3-rpm-macros desktop-file-utils appstream python3
+      - name: Test source and metadata
+        run: |
+          PYTHONPATH=. python3 -m unittest discover -s tests -q
+          desktop-file-validate data/io.github.bfanney.CronJobs.desktop
+          appstreamcli validate --no-net data/io.github.bfanney.CronJobs.metainfo.xml
+      - name: Build RPM
+        run: ./packaging/build-rpm.sh
+      - name: Upload RPMs
+        uses: actions/upload-artifact@v4
+        with:
+          name: cron-jobs-rpms
+          path: |
+            dist/rpmbuild/RPMS/noarch/*.rpm
+            dist/rpmbuild/SRPMS/*.rpm
+          if-no-files-found: error
