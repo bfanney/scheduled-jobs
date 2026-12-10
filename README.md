@@ -2,38 +2,41 @@
 
 Cron jobs is a GNOME app for the current user's cron jobs. It uses Python, GTK 4, and libadwaita. It reads the existing crontab, lets you edit schedules, and shows live output when you run a job. Jobs managed by Cron jobs can also keep logs from scheduled runs.
 
-Cron jobs is early public source. The supported installation paths are a user-local install and a Fedora RPM. **There is no working Flatpak package yet.**
+Download the Fedora 45 RPM from the [latest release](https://github.com/bfanney/cron_jobs/releases/latest) or install from source. **There is no working Flatpak package yet.**
 
 ## What it does
 
 - Lists existing jobs without changing them. Create, name, edit, enable, disable, delete, and run jobs.
 - Provides a raw cron expression and a selection helper for months, dates, weekdays, hours, and minutes.
 - Shows the next two scheduled run times when the expression can be previewed.
-- Follows Run now output while a command is running and records its exit status.
+- Follows output from Run now while a command is running and records its exit status.
 - Records later scheduled runs after you explicitly adopt an existing job for logging. The app shows the replacement cron line before adoption.
 - Checks crontab access, the runner, and `crond.service`. **Try again** repeats the checks; **How to fix** shows guidance for each remaining issue.
 
 The GUI only manages the current user's crontab. It does not manage system cron files or other users' jobs.
 
-## Install on Fedora
+## Install the Fedora 45 RPM
 
-Install the runtime packages, then run the user-local installer from this repository:
+Download [cron-jobs-0.1.0-5.fc45.noarch.rpm](https://github.com/bfanney/cron_jobs/releases/download/v0.1.0/cron-jobs-0.1.0-5.fc45.noarch.rpm) from the [v0.1.0 release](https://github.com/bfanney/cron_jobs/releases/tag/v0.1.0), then install it from the download directory:
+
+```sh
+sudo dnf install ./cron-jobs-0.1.0-5.fc45.noarch.rpm
+```
+
+Installing with `dnf` pulls in the required dependencies. The RPM provides `/usr/bin/cron-jobs` and `/usr/libexec/cron-jobs-runner`. It does not edit your crontab. This release RPM is unsigned. The [source RPM](https://github.com/bfanney/cron_jobs/releases/download/v0.1.0/cron-jobs-0.1.0-5.fc45.src.rpm) is available on the same release page.
+
+Open **Cron jobs** from GNOME or run `cron-jobs`. If `crond` is installed but disabled, enable it separately with `sudo systemctl enable --now crond.service`. Cron jobs reports when it cannot verify or access the service.
+
+## Install from source
+
+On Fedora, install the runtime packages and run the user-local installer from this repository:
 
 ```sh
 sudo dnf install python3 python3-gobject gtk4 libadwaita cronie
 ./install.sh
 ```
 
-Open **Cron jobs** from GNOME or run `~/.local/bin/cron-jobs`. The installer does not change your crontab. If `crond` is installed but disabled, enable it separately with `sudo systemctl enable --now crond.service`. Cron jobs reports when it cannot verify or access the service.
-
-To build an RPM instead:
-
-```sh
-sudo dnf install rpm-build python3-rpm-macros desktop-file-utils appstream
-./packaging/build-rpm.sh
-```
-
-The generated RPMs are under `dist/rpmbuild/RPMS/noarch/` and `dist/rpmbuild/SRPMS/`. Inspect a binary package with `rpm -qpl dist/rpmbuild/RPMS/noarch/cron-jobs-*.rpm` before installing it. The RPM installs `/usr/bin/cron-jobs` and `/usr/libexec/cron-jobs-runner`. It does not edit the crontab at installation time.
+Open **Cron jobs** from GNOME or run `~/.local/bin/cron-jobs`. To build your own RPM, install `rpm-build`, `python3-rpm-macros`, `desktop-file-utils`, and `appstream`, then run `./packaging/build-rpm.sh`. The generated packages are under `dist/rpmbuild/`.
 
 If you previously used `./install.sh`, remove the older `~/.local/share/applications/io.github.bfanney.CronJobs.desktop` launcher before relying on the RPM launcher. Keep the old user-local runner while any cron lines still refer to it, or edit those jobs in the app to use the packaged runner. The previous `crond-gtk` launchers remain as user-local compatibility aliases.
 
@@ -69,4 +72,4 @@ Run the tests without touching a real crontab:
 PYTHONPATH=. python3 -m unittest discover -s tests -v
 ```
 
-GitHub Actions runs the tests and builds an RPM. See [CONTRIBUTING.md](CONTRIBUTING.md) for development guidance, [SECURITY.md](SECURITY.md) for reporting security issues, and [docs/RELEASING.md](docs/RELEASING.md) for the first GitHub publication and release checks. The source and included icons are distributed under the [MIT License](LICENSE).
+GitHub Actions runs the tests and builds an RPM. See [CONTRIBUTING.md](CONTRIBUTING.md) for development guidance, [SECURITY.md](SECURITY.md) for reporting security issues, and [docs/RELEASING.md](docs/RELEASING.md) for release checks. The source and included icons are distributed under the [MIT License](LICENSE).
