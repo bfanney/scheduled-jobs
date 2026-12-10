@@ -18,6 +18,7 @@ from .cron import CronError, CrontabStore, Job, append_line, parse, render, repl
 from .next_run import job_zone, local_zone, next_run, next_two_runs
 from .schedule_helper import CRON_ORDER, MONTH_NAMES, OPTIONS, WEEKDAY_NAMES, parse_simple, render_selected
 from .systemd_user import PRESETS, TimerJob, UserTimerStore, calendar
+from .timer_schedule_helper import TimerSelection, WEEKDAYS, parse_simple_calendar, render_calendar
 from . import access, migration, names, runner
 
 APP_ID = 'io.github.bfanney.CronJobs'
@@ -508,7 +509,7 @@ class TimerDialog:
 
         schedule_group = Adw.PreferencesGroup.new()
         schedule_group.set_title('Systemd user timer schedule')
-        schedule_group.set_description('Runs under your account. Before-login runs require lingering, which this app does not change.')
+        schedule_group.set_description('Choose a frequency and local time, or edit OnCalendar directly. Before-login runs require lingering.')
         body.append(schedule_group)
         preset_row = Adw.ActionRow.new()
         preset_row.set_title('Frequency')
@@ -518,11 +519,45 @@ class TimerDialog:
         schedule_group.add(preset_row)
         self.schedule = entry('OnCalendar', job.schedule if job else 'daily')
         schedule_group.add(self.schedule)
-        initial = next((index for index, value in enumerate(PRESETS.values())
-                        if value == self.schedule.get_text()), len(PRESETS))
-        self.preset.set_selected(initial)
+        self._syncing_schedule = True
+        selection = parse_simple_calendar(self.schedule.get_text())
+        self.preset.set_selected(list(PRESETS).index(selection.frequency) if selection else len(PRESETS))
+
+        self.hour_row = Adw.ActionRow.new()
+        self.hour_row.set_title('Hour (0–23)')
+        self.hour = Gtk.SpinButton.new_with_range(0, 23, 1)
+        self.hour.set_valign(Gtk.Align.CENTER)
+        self.hour_row.add_suffix(self.hour)
+        schedule_group.add(self.hour_row)
+        self.minute_row = Adw.ActionRow.new()
+        self.minute_row.set_title('Minute (0–59)')
+        self.minute = Gtk.SpinButton.new_with_range(0, 59, 1)
+        self.minute.set_valign(Gtk.Align.CENTER)
+        self.minute_row.add_suffix(self.minute)
+        schedule_group.add(self.minute_row)
+        self.weekday_row = Adw.ActionRow.new()
+        self.weekday_row.set_title('Day of week')
+        self.weekday = Gtk.DropDown.new_from_strings(WEEKDAYS)
+        self.weekday.set_valign(Gtk.Align.CENTER)
+        self.weekday_row.add_suffix(self.weekday)
+        schedule_group.add(self.weekday_row)
+        self.month_day_row = Adw.ActionRow.new()
+        self.month_day_row.set_title('Day of month')
+        self.month_day = Gtk.SpinButton.new_with_range(1, 31, 1)
+        self.month_day.set_valign(Gtk.Align.CENTER)
+        self.month_day_row.add_suffix(self.month_day)
+        schedule_group.add(self.month_day_row)
+        if selection:
+            self._set_selection(selection)
+        else:
+            self._set_selection(TimerSelection('Daily'))
+        self._show_schedule_controls()
         self.preset.connect('notify::selected', self._preset_changed)
         self.schedule.connect('notify::text', self._schedule_changed)
+        for control in (self.hour, self.minute, self.month_day):
+            control.connect('value-changed', self._controls_changed)
+        self.weekday.connect('notify::selected', self._controls_changed)
+        self._syncing_schedule = False
         preview = Gtk.Button.new_with_label('Preview next runs')
         preview.set_halign(Gtk.Align.START)
         preview.connect('clicked', self._preview)
@@ -560,15 +595,47 @@ class TimerDialog:
         self.dialog.present(owner)
 
     def _preset_changed(self, *_):
+        if self._syncing_schedule:
+            return
+        self._show_schedule_controls()
         index = self.preset.get_selected()
         if index < len(PRESETS):
-            self.schedule.set_text(list(PRESETS.values())[index])
+            self._controls_changed()
 
     def _schedule_changed(self, *_):
-        text = self.schedule.get_text()
-        index = next((i for i, value in enumerate(PRESETS.values()) if value == text), len(PRESETS))
-        if self.preset.get_selected() != index:
-            self.preset.set_selected(index)
+        if self._syncing_schedule:
+            return
+        selection = parse_simple_calendar(self.schedule.get_text())
+        self._syncing_schedule = True
+        self.preset.set_selected(list(PRESETS).index(selection.frequency) if selection else len(PRESETS))
+        if selection:
+            self._set_selection(selection)
+        self._syncing_schedule = False
+        self._show_schedule_controls()
+
+    def _set_selection(self, selection: TimerSelection):
+        self.hour.set_value(selection.hour)
+        self.minute.set_value(selection.minute)
+        self.weekday.set_selected(selection.weekday)
+        self.month_day.set_value(selection.month_day)
+
+    def _show_schedule_controls(self):
+        index = self.preset.get_selected()
+        simple = index < len(PRESETS)
+        self.hour_row.set_visible(simple and index != 0)
+        self.minute_row.set_visible(simple)
+        self.weekday_row.set_visible(simple and index == 2)
+        self.month_day_row.set_visible(simple and index == 3)
+
+    def _controls_changed(self, *_):
+        if self._syncing_schedule or self.preset.get_selected() >= len(PRESETS):
+            return
+        selection = TimerSelection(list(PRESETS)[self.preset.get_selected()],
+                                   self.hour.get_value_as_int(), self.minute.get_value_as_int(),
+                                   self.weekday.get_selected(), self.month_day.get_value_as_int())
+        self._syncing_schedule = True
+        self.schedule.set_text(render_calendar(selection))
+        self._syncing_schedule = False
 
     def _preview(self, *_):
         try:

@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 — 2026-12-10
 
+- Add visual time and day controls to the systemd timer editor.
 - Create and manage app-owned systemd user timers alongside cron jobs.
 - Move app-managed jobs between schedulers after reviewing the destination schedule.
 - Check cron and the systemd user manager independently so either can remain usable.

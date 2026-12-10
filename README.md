@@ -19,13 +19,13 @@ The GUI manages only the current user's crontab and systemd user timers created 
 
 ## Install the Fedora 45 RPM
 
-Download [cron-jobs-0.1.0-5.fc45.noarch.rpm](https://github.com/bfanney/cron_jobs/releases/download/v0.1.0/cron-jobs-0.1.0-5.fc45.noarch.rpm) from the [v0.1.0 release](https://github.com/bfanney/cron_jobs/releases/tag/v0.1.0), then install it from the download directory:
+Download [cron-jobs-0.2.0-1.fc45.noarch.rpm](https://github.com/bfanney/cron_jobs/releases/download/v0.2.0/cron-jobs-0.2.0-1.fc45.noarch.rpm) from the [v0.2.0 release](https://github.com/bfanney/cron_jobs/releases/tag/v0.2.0), then install it from the download directory:
 
 ```sh
-sudo dnf install ./cron-jobs-0.1.0-5.fc45.noarch.rpm
+sudo dnf install ./cron-jobs-0.2.0-1.fc45.noarch.rpm
 ```
 
-Installing with `dnf` pulls in the required dependencies. The RPM provides `/usr/bin/cron-jobs` and `/usr/libexec/cron-jobs-runner`. It does not edit your crontab. This release RPM is unsigned. The [source RPM](https://github.com/bfanney/cron_jobs/releases/download/v0.1.0/cron-jobs-0.1.0-5.fc45.src.rpm) is available on the same release page.
+Installing with `dnf` pulls in the required dependencies. The RPM provides `/usr/bin/cron-jobs` and `/usr/libexec/cron-jobs-runner`. It does not edit your crontab. This release RPM is unsigned. The [source RPM](https://github.com/bfanney/cron_jobs/releases/download/v0.2.0/cron-jobs-0.2.0-1.fc45.src.rpm) is available on the same release page.
 
 Open **Cron jobs** from GNOME or run `cron-jobs`. If `crond` is installed but disabled, enable it separately with `sudo systemctl enable --now crond.service`. Cron jobs reports when it cannot verify or access the service.
 
@@ -56,7 +56,7 @@ Cron jobs runs pasted one-liners with `/bin/bash -c`, so `cd`, `source`, and `&&
 
 Cron follows the machine's schedule while it is running. A cron job missed while the computer is off is **not** run later. For a systemd user timer, **Run once after missed schedules** is on by default. It catches up once after the user manager starts, normally when you sign in; it does not resume a job stopped by shutdown. Before-login operation requires enabling user lingering separately. Existing past cron output cannot be recovered. The preview is unavailable for some advanced cron expressions, but those expressions remain unchanged when saved.
 
-Systemd user timers offer Hourly, Daily, Weekly, Monthly, and Custom `OnCalendar` schedules. The calendar field remains editable so you can choose a different time. Cron and systemd use different schedule syntax. A move proposes a schedule only for simple calendar patterns in the local time zone; otherwise you must enter and review the destination schedule. Always review proposed run times, especially around daylight saving changes. Moving from a timer to cron removes missed-run catch-up. The job's command, name, and run history retain their identity after a move.
+Systemd user timers offer Hourly, Daily, Weekly, Monthly, and Custom `OnCalendar` schedules. The timer editor has hour, minute, weekday, and day-of-month controls for simple schedules; changing a control updates `OnCalendar`. You can still edit that field directly for advanced schedules. Click **Preview next runs** to check the result. Cron and systemd use different schedule syntax. A move proposes a schedule only for simple calendar patterns in the local time zone; otherwise you must enter and review the destination schedule. Always review proposed run times, especially around daylight saving changes. Moving from a timer to cron removes missed-run catch-up. The job's command, name, and run history retain their identity after a move.
 
 ## Data and permissions
 

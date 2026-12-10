@@ -1,6 +1,6 @@
 Name:           cron-jobs
-Version:        0.1.0
-Release:        6%{?dist}
+Version:        0.2.0
+Release:        1%{?dist}
 Summary:        GNOME application for cron jobs and systemd user timers
 License:        MIT
 Source0:        %{name}-%{version}.tar.gz
@@ -55,6 +55,12 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.bfanney.Cro
 %{_datadir}/icons/hicolor/symbolic/apps/io.github.bfanney.CronJobs-symbolic.svg
 
 %changelog
+* Thu Dec 10 2026 bfanney <4070712+bfanney@users.noreply.github.com> - 0.2.0-1
+- Release systemd user timers, migration, and schedule controls
+
+* Thu Dec 10 2026 bfanney <4070712+bfanney@users.noreply.github.com> - 0.1.0-7
+- Add time and day controls for systemd user timer schedules
+
 * Thu Dec 10 2026 bfanney <4070712+bfanney@users.noreply.github.com> - 0.1.0-6
 - Add app-managed systemd user timers and two-way migration
 
