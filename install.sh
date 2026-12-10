@@ -33,10 +33,14 @@ EOF
 chmod 755 "$bin_dir/scheduled-jobs" "$bin_dir/scheduled-jobs-runner" "$bin_dir/cron-jobs-runner" "$bin_dir/crond-gtk-runner"
 # Existing schedules now use the new runner before private state is moved.
 PYTHONPATH="$app_dir${PYTHONPATH:+:$PYTHONPATH}" /usr/bin/python3 -c 'from scheduled_jobs import runner; runner.state_dir()'
-python3 - "$root/data/io.github.bfanney.ScheduledJobs.desktop" "$apps_dir/io.github.bfanney.ScheduledJobs.desktop" "$bin_dir/scheduled-jobs" <<'PY'
+python3 - "$root/data/io.github.bfanney.ScheduledJobs.desktop" "$apps_dir/io.github.bfanney.ScheduledJobs.desktop" "$bin_dir/scheduled-jobs" "$icon_dir/io.github.bfanney.ScheduledJobs.svg" <<'PY'
 from pathlib import Path
 import sys
-Path(sys.argv[2]).write_text(Path(sys.argv[1]).read_text().replace('@EXEC@', sys.argv[3]))
+Path(sys.argv[2]).write_text(
+    Path(sys.argv[1]).read_text()
+    .replace('@EXEC@', sys.argv[3])
+    .replace('Icon=io.github.bfanney.ScheduledJobs', f'Icon={sys.argv[4]}')
+)
 PY
 chmod 644 "$apps_dir/io.github.bfanney.ScheduledJobs.desktop"
 rm -f "$bin_dir/cron-jobs" "$bin_dir/crond-gtk"
