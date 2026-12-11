@@ -1266,6 +1266,11 @@ class CronApp(Adw.Application):
 
     def do_activate(self):
         if self.window is None:
+            # The selected desktop theme may be unavailable or incomplete on
+            # machines where the package is installed. Both packages provide
+            # Adwaita, including GTK's own window-control icons.
+            Gtk.Settings.get_for_display(Gdk.Display.get_default()).set_property(
+                'gtk-icon-theme-name', 'Adwaita')
             self.window = CronWindow(self)
         self.window.present()
 

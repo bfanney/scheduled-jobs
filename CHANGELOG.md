@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1 — 2026-12-11
+
+- Restore toolbar and window icons on Fedora GNOME by selecting and requiring the Adwaita icon theme.
+- Include the SVG icon loader in the AppImage and check that it can decode a window icon.
+
 ## 0.4.0 — 2026-12-10
 
 - Add an AppImage build and optional user-level install with a fixed runner path.

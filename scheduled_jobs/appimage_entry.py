@@ -20,8 +20,12 @@ def main() -> int:
         import gi
         gi.require_version('Gtk', '4.0')
         gi.require_version('Adw', '1')
-        from gi.repository import Gtk, Adw  # noqa: F401
+        gi.require_version('GdkPixbuf', '2.0')
+        from gi.repository import Gtk, Adw, GdkPixbuf  # noqa: F401
         from . import app  # noqa: F401
+        appdir = Path(os.environ['APPDIR'])
+        icon = appdir / 'usr/share/icons/Adwaita/symbolic/ui/window-close-symbolic.svg'
+        GdkPixbuf.Pixbuf.new_from_file(str(icon))
         print('Scheduled Jobs AppImage runtime is ready')
         return 0
     from .app import main as gui

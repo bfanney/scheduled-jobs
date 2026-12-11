@@ -19,24 +19,24 @@ The GUI manages only the current user's crontab and systemd user timers created 
 
 ## Install the Fedora 45 RPM
 
-Download [scheduled-jobs-0.4.0-1.fc45.noarch.rpm](https://github.com/bfanney/scheduled-jobs/releases/download/v0.4.0/scheduled-jobs-0.4.0-1.fc45.noarch.rpm) from the [v0.4.0 release](https://github.com/bfanney/scheduled-jobs/releases/tag/v0.4.0), then install it from the download directory:
+Download [scheduled-jobs-0.4.1-1.fc45.noarch.rpm](https://github.com/bfanney/scheduled-jobs/releases/download/v0.4.1/scheduled-jobs-0.4.1-1.fc45.noarch.rpm) from the [v0.4.1 release](https://github.com/bfanney/scheduled-jobs/releases/tag/v0.4.1), then install it from the download directory:
 
 ```sh
-sudo dnf install ./scheduled-jobs-0.4.0-1.fc45.noarch.rpm
+sudo dnf install ./scheduled-jobs-0.4.1-1.fc45.noarch.rpm
 ```
 
-Installing with `dnf` pulls in the required dependencies and replaces the old `cron-jobs` RPM. The RPM provides `/usr/bin/scheduled-jobs` and `/usr/libexec/scheduled-jobs-runner`. It keeps `/usr/libexec/cron-jobs-runner` for existing schedules. It does not edit your crontab. This release RPM is unsigned. The [source RPM](https://github.com/bfanney/scheduled-jobs/releases/download/v0.4.0/scheduled-jobs-0.4.0-1.fc45.src.rpm) is available on the same release page.
+Installing with `dnf` pulls in the required dependencies and replaces the old `cron-jobs` RPM. The RPM provides `/usr/bin/scheduled-jobs` and `/usr/libexec/scheduled-jobs-runner`. It keeps `/usr/libexec/cron-jobs-runner` for existing schedules. It does not edit your crontab. This release RPM is unsigned. The [source RPM](https://github.com/bfanney/scheduled-jobs/releases/download/v0.4.1/scheduled-jobs-0.4.1-1.fc45.src.rpm) is available on the same release page.
 
 Open **Scheduled Jobs** from GNOME or run `scheduled-jobs`. If `crond` is installed but disabled, enable it separately with `sudo systemctl enable --now crond.service`. Scheduled Jobs reports when it cannot verify or access the service.
 
 ## Install the AppImage
 
-Download `ScheduledJobs-0.4.0-x86_64.AppImage` from the [v0.4.0 release](https://github.com/bfanney/scheduled-jobs/releases/tag/v0.4.0). From the download directory, run:
+Download `ScheduledJobs-0.4.1-x86_64.AppImage` from the [v0.4.1 release](https://github.com/bfanney/scheduled-jobs/releases/tag/v0.4.1). From the download directory, run:
 
 ```sh
-chmod +x ScheduledJobs-0.4.0-x86_64.AppImage
-./ScheduledJobs-0.4.0-x86_64.AppImage --check
-./ScheduledJobs-0.4.0-x86_64.AppImage --install
+chmod +x ScheduledJobs-0.4.1-x86_64.AppImage
+./ScheduledJobs-0.4.1-x86_64.AppImage --check
+./ScheduledJobs-0.4.1-x86_64.AppImage --install
 ```
 
 The user-level installer copies the AppImage to `~/.local/opt/scheduled-jobs/ScheduledJobs.AppImage`, creates a GNOME launcher, and creates `~/.local/bin/scheduled-jobs-appimage-runner`. New cron jobs and user timers call this stable runner path, so an update can replace the AppImage without rewriting schedules. Run `--install` on each downloaded update. The app's **How to fix** message shows the install command if the runner is missing; **Try again** checks access again. The AppImage needs FUSE to start normally. If FUSE is unavailable, use the RPM or source install for dependable scheduled execution.
@@ -48,7 +48,7 @@ The AppImage shares job settings and history with the RPM and source install und
 On Fedora, install the runtime packages and run the user-local installer from this repository:
 
 ```sh
-sudo dnf install python3 python3-gobject gtk4 libadwaita systemd
+sudo dnf install python3 python3-gobject gtk4 libadwaita adwaita-icon-theme systemd
 ./install.sh
 ```
 

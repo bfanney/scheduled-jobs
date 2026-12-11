@@ -21,6 +21,11 @@ for library in libX11.so.6 libxcb.so.1 libxcb-render.so.0 libxcb-shm.so.0 \
     cp -L "/usr/lib/x86_64-linux-gnu/$library" \
         "$appdir/usr/lib/x86_64-linux-gnu/$library"
 done
+# The cache lists SVG icons, but appimage-builder leaves out their loader.
+loader_dir="$appdir/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/2.10.0/loaders"
+install -m 0644 \
+    /usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/2.10.0/loaders/libpixbufloader-svg.so \
+    "$loader_dir/libpixbufloader-svg.so"
 rsvg-convert -w 256 -h 256 \
     "$appdir/usr/share/icons/hicolor/scalable/apps/$icon.svg" \
     -o "$appdir/$icon.png"

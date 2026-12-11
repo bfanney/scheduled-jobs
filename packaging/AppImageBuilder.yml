@@ -34,6 +34,7 @@ AppDir:
       - libadwaita-1-0
       - libgdk-pixbuf-2.0-0
       - librsvg2-2
+      - librsvg2-common
       - shared-mime-info
   files:
     exclude:

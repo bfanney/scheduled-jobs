@@ -1,5 +1,5 @@
 Name:           scheduled-jobs
-Version:        0.4.0
+Version:        0.4.1
 Release:        1%{?dist}
 Summary:        GNOME application for cron jobs and systemd user timers
 License:        MIT
@@ -13,6 +13,7 @@ Requires:       python3
 Requires:       python3-gobject
 Requires:       gtk4
 Requires:       libadwaita
+Requires:       adwaita-icon-theme
 Requires:       systemd
 Recommends:     cronie
 Obsoletes:      cron-jobs < 0.3.0
@@ -59,6 +60,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.bfanney.Sch
 %{_datadir}/icons/hicolor/symbolic/apps/io.github.bfanney.ScheduledJobs-symbolic.svg
 
 %changelog
+* Fri Dec 11 2026 bfanney <4070712+bfanney@users.noreply.github.com> - 0.4.1-1
+- Supply a complete icon theme and SVG loader for the GUI
+
 * Thu Dec 10 2026 bfanney <4070712+bfanney@users.noreply.github.com> - 0.4.0-1
 - Add a user-installable AppImage with a stable scheduled runner
 - Replace the application icon with a clock and play design

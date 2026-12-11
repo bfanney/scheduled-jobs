@@ -18,7 +18,7 @@ fi
         apt-get update -qq
         apt-get install -y -qq curl python3 python3-venv python3-pip \
             patchelf fakeroot strace squashfs-tools desktop-file-utils \
-            libgdk-pixbuf-2.0-dev gtk-update-icon-cache librsvg2-bin file ca-certificates
+            libgdk-pixbuf-2.0-dev gtk-update-icon-cache librsvg2-bin librsvg2-common file ca-certificates
         python3 -m venv /tmp/appimage-builder-venv
         /tmp/appimage-builder-venv/bin/pip install --quiet appimage-builder==1.0.2 packaging==21.3
         curl -fsSL -o /tmp/appimagetool.AppImage \
